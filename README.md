@@ -24,7 +24,7 @@ Prefer a download? Click **Code > Download ZIP**, extract it, and double-click `
 | **Quiet Gaming** | Balanced power, CPU turbo off for less heat and fan noise, full refresh rate, graphics held to about 60% of top speed |
 | **Max Performance** | Best performance, full turbo, full refresh rate, no graphics limit. Best plugged in |
 | **Touchpad On-Off** | Turns the touchpad off or back on. Also `Ctrl+Alt+F9` |
-| **Connect (your headphones)** | Connects headphones or speakers you've already paired. One shortcut for each. Click once: it can take about 15 seconds, and a small window shows when it is connected |
+| **Connect (your headphones)** | Connects any Bluetooth earbuds, headphones or speakers you've already paired. If you have more than one, the installer asks which ones you want. Click once: sound can take up to 15 seconds to start |
 | **Sifu** | Only if you have Sifu from Epic Games. Pick a mode: it sets the graphics, switches the laptop and starts the game. The front side mouse button becomes left + right click while you play. Also `Ctrl+Alt+F` |
 
 The screen also drops to 60 Hz when you unplug and goes back up when you plug in.
@@ -46,7 +46,7 @@ This grew out of scripts made for one laptop, an OMEN Transcend 14 with an RTX 4
 - The graphics limit resets when you restart. Click your mode again to bring it back.
 - The touchpad stays off after a restart. Press `Ctrl+Alt+F9` to turn it on without a mouse.
 - OMEN Gaming Hub can change the fan profile back.
-- Paired new headphones? Run the installer again to get a shortcut for them.
+- Paired new headphones, or want different ones? Run the installer again and choose.
 - If you have Sifu from Epic Games, clicking a mode also changes Sifu's graphics settings.
 
 ## Uninstall

@@ -4,7 +4,8 @@
 //
 // Windows answers that request at once, but the sound can take 10 to 15 seconds to
 // come up when the headphones were fully disconnected. So this shows a small
-// "Connecting" window and waits up to 35 seconds. Extra clicks meanwhile are ignored.
+// "Connecting" window until the headphones are linked (usually 1 to 5 seconds), then
+// waits for the sound in the background, up to 35 seconds. Extra clicks are ignored.
 // After the speaker comes up, it taps volume up + down so sound starts.
 //
 // Usage: ConnectBuds.exe ADDRESS NAME               connect
@@ -129,7 +130,13 @@ static class ConnectBuds
             var area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
         }
-        public void Say(string text) { label.Text = text; }
+        public void SayAndClose(string text)
+        {
+            label.Text = text;
+            var timer = new System.Windows.Forms.Timer { Interval = 800 };
+            timer.Tick += (s, e) => { timer.Stop(); Close(); };
+            timer.Start();
+        }
     }
 
     [STAThread]
@@ -148,24 +155,25 @@ static class ConnectBuds
         {
             if (!first) return 0;   // already connecting
             string error = null;
-            if (disconnect) error = Run(address, name, true);
+            if (disconnect) error = Run(address, name, true, null);
             else
             {
                 Application.EnableVisualStyles();
                 var window = new StatusWindow("Connecting " + name + "...");
                 var worker = new Thread(() =>
                 {
-                    error = Run(address, name, false);
-                    if (error == null)
+                    bool linked = false;
+                    error = Run(address, name, false, () =>
                     {
-                        window.Invoke((Action)(() => window.Say(name + " connected")));
-                        Thread.Sleep(1200);
-                    }
-                    window.Invoke((Action)window.Close);
+                        linked = true;
+                        window.BeginInvoke((Action)(() => window.SayAndClose(name + " connected")));
+                    });
+                    if (!linked) window.BeginInvoke((Action)window.Close);
                 });
                 worker.IsBackground = true;
                 window.Shown += (s, e) => worker.Start();
                 Application.Run(window);
+                worker.Join();   // the window is gone, the sound may still be coming up
             }
             if (error == null) return 0;
             MessageBoxW(IntPtr.Zero, error, "Connect Bluetooth audio", 0x30);
@@ -173,8 +181,9 @@ static class ConnectBuds
         }
     }
 
-    // Returns null when it worked, otherwise the message to show
-    static string Run(string address, string name, bool disconnect)
+    // Returns null when it worked, otherwise the message to show.
+    // Calls onLinked once, as soon as the headphones are linked.
+    static string Run(string address, string name, bool disconnect, Action onLinked)
     {
         try
         {
@@ -184,14 +193,17 @@ static class ConnectBuds
             FindAudio(enumerator, address, speakers, filters);
             if (filters.Count == 0) return "Couldn't find " + name + ". Is it still paired with this PC?";
             if (disconnect) { Ask(enumerator, filters, KSPROPERTY_ONESHOT_DISCONNECT); return null; }
-            if (AnyActive(enumerator, speakers)) return null;   // already connected
+            if (AnyActive(enumerator, speakers)) { onLinked(); return null; }   // already connected
 
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Ask(enumerator, filters, KSPROPERTY_ONESHOT_RECONNECT);
             double lastAsk = 0;
+            bool linked = false;
             while (clock.Elapsed.TotalSeconds < WaitSeconds)
             {
-                if (AnyActive(enumerator, speakers))
+                bool active = AnyActive(enumerator, speakers);
+                if (!linked && (active || LinkUp(address))) { linked = true; onLinked(); }
+                if (active)
                 {
                     Thread.Sleep(300); // let Windows switch the default output
                     TapKey(0xAF);      // VK_VOLUME_UP
