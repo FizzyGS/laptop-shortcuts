@@ -74,8 +74,8 @@ if ($AdminStep) {
     }
 
     # A touchpad that is off right now cannot be found, so a reinstall keeps the old answer
-    $touchpad = Find-Touchpad
-    if (-not $touchpad -and (Test-Path "$Dir\config.json")) { $touchpad = (Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json).TouchpadId }
+    $touchpad = [string](Find-Touchpad)
+    if (-not $touchpad -and (Test-Path "$Dir\config.json")) { $touchpad = [string](Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json).TouchpadId }
     $hardware = (Test-Omen) -or (Test-Path $Smi)
     @{ TouchpadId = $touchpad; HardwareTask = $hardware } | ConvertTo-Json | Set-Content "$Dir\config.json" -Encoding UTF8
 

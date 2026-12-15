@@ -9,15 +9,20 @@ jobs:
       run:
         shell: powershell
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install
-        run: .\install.ps1
+        run: |
+          powercfg /qh SCHEME_CURRENT SUB_PROCESSOR | Out-File "$env:RUNNER_TEMP\power-before.txt"
+          .\install.ps1
       - name: Check the install, run every mode
         run: |
           $dir = "$env:ProgramFiles\LaptopShortcuts"
           foreach ($f in 'config.json','ConnectBuds.exe','SifuCombo.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts'
           foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
+          $hasTouchpad = [bool](Get-Content "$dir\config.json" -Raw | ConvertFrom-Json).TouchpadId
+          if ($hasTouchpad) { throw 'found a touchpad on a machine without one' }
+          if (Test-Path "$menu\Touchpad On-Off.lnk") { throw 'touchpad shortcut on a machine without a touchpad' }
           foreach ($m in 'MaxBattery','QuietGaming','MaxPerformance') {
             foreach ($s in 'set-mode','hardware') {
               powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\$s.ps1" -Mode $m
@@ -35,3 +40,11 @@ jobs:
           if (Test-Path "$env:ProgramFiles\LaptopShortcuts") { throw 'program folder left behind' }
           if (Get-ScheduledTask -TaskPath '\LaptopShortcuts\' -ErrorAction SilentlyContinue) { throw 'tasks left behind' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts')) { throw 'shortcuts left behind' }
+          powercfg /qh SCHEME_CURRENT SUB_PROCESSOR | Out-File "$env:RUNNER_TEMP\power-after.txt"
+          if (Compare-Object (Get-Content "$env:RUNNER_TEMP\power-before.txt") (Get-Content "$env:RUNNER_TEMP\power-after.txt")) { throw 'power settings not restored' }
+      - name: One-line install from the web
+        if: ${{ !github.event.repository.private }}
+        run: |
+          powershell -NoProfile -Command "irm https://raw.githubusercontent.com/FizzyGS/laptop-shortcuts/main/install.ps1 | iex"
+          if (-not (Test-Path "$env:ProgramFiles\LaptopShortcuts\config.json")) { throw 'one-line install failed' }
+          & "$env:ProgramFiles\LaptopShortcuts\install.ps1" -Uninstall
