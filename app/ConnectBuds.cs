@@ -1,6 +1,10 @@
-// ConnectBuds: connects paired Bluetooth headphones or speakers instantly.
+// ConnectBuds: connects paired Bluetooth headphones or speakers with one click.
 // Uses the Bluetooth audio driver's own "one-shot reconnect" request (the same
 // thing Windows Settings > Connect does), so no drivers get reloaded.
+//
+// Windows answers that request at once, but the sound can take 10 to 15 seconds to
+// come up when the headphones were fully disconnected. So this shows a small
+// "Connecting" window and waits up to 35 seconds. Extra clicks meanwhile are ignored.
 // After the speaker comes up, it taps volume up + down so sound starts.
 //
 // Usage: ConnectBuds.exe ADDRESS NAME               connect
@@ -8,8 +12,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Forms;
 
 static class ConnectBuds
 {
@@ -78,10 +84,53 @@ static class ConnectBuds
     const int CLSCTX_ALL = 23;
     const int DEVICE_STATE_ACTIVE = 1;
     const int DEVICE_STATEMASK_ALL = 0xF;
-    const int eRender = 0, eAll = 2;
+    const int eAll = 2;
 
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBoxW(IntPtr h, string text, string caption, int type);
+
+    // Is the radio link up? (It comes up several seconds before the sound does.)
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct BLUETOOTH_DEVICE_INFO
+    {
+        public int dwSize; public ulong Address; public uint ClassOfDevice;
+        public int fConnected, fRemembered, fAuthenticated;
+        public long LastSeen1, LastSeen2, LastUsed1, LastUsed2;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)] public string szName;
+    }
+    [DllImport("bthprops.cpl")] static extern int BluetoothGetDeviceInfo(IntPtr radio, ref BLUETOOTH_DEVICE_INFO info);
+
+    static bool LinkUp(string address)
+    {
+        var info = new BLUETOOTH_DEVICE_INFO { dwSize = Marshal.SizeOf(typeof(BLUETOOTH_DEVICE_INFO)), Address = Convert.ToUInt64(address, 16) };
+        return BluetoothGetDeviceInfo(IntPtr.Zero, ref info) == 0 && info.fConnected != 0;
+    }
+
+    const int WaitSeconds = 35;
+    const int AskAgainSeconds = 12;   // only while the link is still down; asking more often gets in the way
+
+    // Small status window that does not take focus from what you are doing
+    class StatusWindow : Form
+    {
+        readonly Label label = new Label();
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000088; return p; } } // no activate, tool window, topmost
+        public StatusWindow(string text)
+        {
+            FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; ShowInTaskbar = false;
+            BackColor = Color.FromArgb(32, 32, 36);
+            label.ForeColor = Color.White; label.Font = new Font("Segoe UI", 11); label.AutoSize = true;
+            label.Padding = new Padding(18, 14, 18, 14); label.Text = text;
+            Controls.Add(label); AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            var area = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(area.Right - Width - 20, area.Bottom - Height - 20);
+        }
+        public void Say(string text) { label.Text = text; }
+    }
 
     [STAThread]
     static int Main(string[] args)
@@ -93,81 +142,124 @@ static class ConnectBuds
         }
         string address = args[0].ToUpperInvariant(), name = args[1];
         bool disconnect = args.Length > 2 && args[2].ToLowerInvariant() == "/disconnect";
+
+        bool first;
+        using (new Mutex(true, "ConnectBuds-" + address, out first))
+        {
+            if (!first) return 0;   // already connecting
+            string error = null;
+            if (disconnect) error = Run(address, name, true);
+            else
+            {
+                Application.EnableVisualStyles();
+                var window = new StatusWindow("Connecting " + name + "...");
+                var worker = new Thread(() =>
+                {
+                    error = Run(address, name, false);
+                    if (error == null)
+                    {
+                        window.Invoke((Action)(() => window.Say(name + " connected")));
+                        Thread.Sleep(1200);
+                    }
+                    window.Invoke((Action)window.Close);
+                });
+                worker.IsBackground = true;
+                window.Shown += (s, e) => worker.Start();
+                Application.Run(window);
+            }
+            if (error == null) return 0;
+            MessageBoxW(IntPtr.Zero, error, "Connect Bluetooth audio", 0x30);
+            return 1;
+        }
+    }
+
+    // Returns null when it worked, otherwise the message to show
+    static string Run(string address, string name, bool disconnect)
+    {
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCo();
-            IMMDeviceCollection all;
-            Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(eAll, DEVICE_STATEMASK_ALL, out all));
-
-            uint count; all.GetCount(out count);
-            var filtersDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var speakers = new List<string>();
-            Guid iidTopology = typeof(IDeviceTopology).GUID;
-            Guid iidKs = typeof(IKsControl).GUID;
+            var filters = new List<string>();
+            FindAudio(enumerator, address, speakers, filters);
+            if (filters.Count == 0) return "Couldn't find " + name + ". Is it still paired with this PC?";
+            if (disconnect) { Ask(enumerator, filters, KSPROPERTY_ONESHOT_DISCONNECT); return null; }
+            if (AnyActive(enumerator, speakers)) return null;   // already connected
 
-            for (uint i = 0; i < count; i++)
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Ask(enumerator, filters, KSPROPERTY_ONESHOT_RECONNECT);
+            double lastAsk = 0;
+            while (clock.Elapsed.TotalSeconds < WaitSeconds)
             {
-                try
+                if (AnyActive(enumerator, speakers))
                 {
-                    IMMDevice ep; if (all.Item(i, out ep) != 0) continue;
-                    object o; if (ep.Activate(ref iidTopology, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
-                    var topo = (IDeviceTopology)o;
-                    IConnector conn; if (topo.GetConnector(0, out conn) != 0) continue;
-                    string filterId; if (conn.GetDeviceIdConnectedTo(out filterId) != 0 || filterId == null) continue;
-                    if (filterId.ToUpperInvariant().IndexOf(address) < 0) continue;
-
-                    int flow; conn.GetDataFlow(out flow);
-                    // Endpoint's connector flow is opposite to the endpoint: render endpoints have an "In" (1) connector
-                    string epId; ep.GetId(out epId);
-                    if (epId != null && epId.StartsWith("{0.0.0.")) speakers.Add(epId); // {0.0.0.*} = render endpoints
-
-                    if (!filtersDone.Add(filterId)) continue;
-                    IMMDevice filterDev; if (enumerator.GetDevice(filterId, out filterDev) != 0) continue;
-                    object ks; if (filterDev.Activate(ref iidKs, CLSCTX_ALL, IntPtr.Zero, out ks) != 0) continue;
-                    var prop = new KSPROPERTY
-                    {
-                        Set = KSPROPSETID_BtAudio,
-                        Id = disconnect ? KSPROPERTY_ONESHOT_DISCONNECT : KSPROPERTY_ONESHOT_RECONNECT,
-                        Flags = KSPROPERTY_TYPE_GET
-                    };
-                    int ret;
-                    ((IKsControl)ks).KsProperty(ref prop, Marshal.SizeOf(typeof(KSPROPERTY)), IntPtr.Zero, 0, out ret);
+                    Thread.Sleep(300); // let Windows switch the default output
+                    TapKey(0xAF);      // VK_VOLUME_UP
+                    TapKey(0xAE);      // VK_VOLUME_DOWN
+                    return null;
                 }
-                catch { }
-            }
-
-            if (filtersDone.Count == 0)
-            {
-                MessageBoxW(IntPtr.Zero, "Couldn't find " + name + ". Is it still paired with this PC?", "Connect Bluetooth audio", 0x30);
-                return 1;
-            }
-            if (disconnect) return 0;
-
-            // Wait (up to 10 s) for the speaker to come up, then wake the audio
-            // with volume up + down, which is what made sound start before.
-            for (int t = 0; t < 100; t++)
-            {
-                foreach (var id in speakers)
+                double now = clock.Elapsed.TotalSeconds;
+                if (now - lastAsk >= AskAgainSeconds && !LinkUp(address))
                 {
-                    IMMDevice d; int state;
-                    if (enumerator.GetDevice(id, out d) == 0 && d.GetState(out state) == 0 && state == DEVICE_STATE_ACTIVE)
-                    {
-                        Thread.Sleep(300); // let Windows switch the default output
-                        TapKey(0xAF);      // VK_VOLUME_UP
-                        TapKey(0xAE);      // VK_VOLUME_DOWN
-                        return 0;
-                    }
+                    Ask(enumerator, filters, KSPROPERTY_ONESHOT_RECONNECT);
+                    lastAsk = now;
                 }
                 Thread.Sleep(100);
             }
-            MessageBoxW(IntPtr.Zero, "Couldn't connect to " + name + ". Check it is switched on (or out of its case) and not busy with your phone.", "Connect Bluetooth audio", 0x30);
-            return 1;
+            return "Couldn't connect to " + name + ". Check it is switched on (or out of its case) and not busy with your phone.";
         }
-        catch (Exception ex)
+        catch (Exception ex) { return ex.Message; }
+    }
+
+    // Collects the speakers that belong to this Bluetooth address and the driver objects that control them
+    static void FindAudio(IMMDeviceEnumerator enumerator, string address, List<string> speakers, List<string> filters)
+    {
+        IMMDeviceCollection all;
+        Marshal.ThrowExceptionForHR(enumerator.EnumAudioEndpoints(eAll, DEVICE_STATEMASK_ALL, out all));
+        uint count; all.GetCount(out count);
+        Guid iidTopology = typeof(IDeviceTopology).GUID;
+        for (uint i = 0; i < count; i++)
         {
-            MessageBoxW(IntPtr.Zero, ex.Message, "Connect Bluetooth audio", 0x10);
-            return 1;
+            try
+            {
+                IMMDevice ep; if (all.Item(i, out ep) != 0) continue;
+                object o; if (ep.Activate(ref iidTopology, CLSCTX_ALL, IntPtr.Zero, out o) != 0) continue;
+                IConnector conn; if (((IDeviceTopology)o).GetConnector(0, out conn) != 0) continue;
+                string filterId; if (conn.GetDeviceIdConnectedTo(out filterId) != 0 || filterId == null) continue;
+                if (filterId.ToUpperInvariant().IndexOf(address) < 0) continue;
+                string id; ep.GetId(out id);
+                if (id != null && id.StartsWith("{0.0.0.")) speakers.Add(id); // {0.0.0.*} = render endpoints
+                if (!filters.Contains(filterId)) filters.Add(filterId);
+            }
+            catch { }
         }
+    }
+
+    static void Ask(IMMDeviceEnumerator enumerator, List<string> filters, int request)
+    {
+        Guid iidKs = typeof(IKsControl).GUID;
+        foreach (var id in filters)
+        {
+            try
+            {
+                IMMDevice filter; if (enumerator.GetDevice(id, out filter) != 0) continue;
+                object ks; if (filter.Activate(ref iidKs, CLSCTX_ALL, IntPtr.Zero, out ks) != 0) continue;
+                var prop = new KSPROPERTY { Set = KSPROPSETID_BtAudio, Id = request, Flags = KSPROPERTY_TYPE_GET };
+                int returned;
+                ((IKsControl)ks).KsProperty(ref prop, Marshal.SizeOf(typeof(KSPROPERTY)), IntPtr.Zero, 0, out returned);
+            }
+            catch { }
+        }
+    }
+
+    static bool AnyActive(IMMDeviceEnumerator enumerator, List<string> speakers)
+    {
+        foreach (var id in speakers)
+        {
+            IMMDevice d; int state;
+            if (enumerator.GetDevice(id, out d) == 0 && d.GetState(out state) == 0 && state == DEVICE_STATE_ACTIVE) return true;
+        }
+        return false;
     }
 
     static void TapKey(byte vk)

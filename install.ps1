@@ -69,7 +69,7 @@ if ($AdminStep) {
     $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     foreach ($exe in 'ConnectBuds', 'SifuCombo') {
       Get-Process $exe -ErrorAction SilentlyContinue | Where-Object Path -eq "$Dir\$exe.exe" | Stop-Process -Force
-      $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll "/out:$Dir\$exe.exe" "$Dir\$exe.cs"
+      $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\$exe.exe" "$Dir\$exe.cs"
       if ($LASTEXITCODE) { throw "Could not build ${exe}: $result" }
     }
 
