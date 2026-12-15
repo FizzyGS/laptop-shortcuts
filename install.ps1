@@ -35,36 +35,6 @@ function Find-Touchpad {
   }
 }
 
-# Paired Bluetooth headphones and speakers (A2DP sinks)
-function Find-BluetoothAudio {
-  $seen = @{}
-  foreach ($d in Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object InstanceId -like 'BTHENUM\{0000110B*') {
-    $address = [regex]::Match($d.InstanceId, '&([0-9A-Fa-f]{12})_').Groups[1].Value
-    if (-not $address -or $address -eq '000000000000' -or $seen[$address]) { continue }
-    $seen[$address] = $true
-    $name = @(Get-PnpDevice -InstanceId "BTHENUM\DEV_$address*" -ErrorAction SilentlyContinue)[0].FriendlyName
-    if ($name) { [pscustomobject]@{ Name = ($name -replace '[\\/:*?"<>|]', '').Trim(); Address = $address } }
-  }
-}
-
-# Which headphones get a shortcut. Asks only when there is more than one pair.
-function Select-Headphones($Found) {
-  $Found = @($Found | Where-Object { $_ })
-  if ($Found.Count -lt 2 -or $env:CI) { return $Found }
-  Write-Host ''
-  Write-Host 'Which headphones or speakers do you want a one-click connect shortcut for?'
-  for ($i = 0; $i -lt $Found.Count; $i++) { Write-Host "  $($i + 1). $($Found[$i].Name)" }
-  while ($true) {
-    $answer = "$(Read-Host 'Type a number (or several, like 1,3). Press Enter for all of them')".Trim()
-    if (-not $answer) { return $Found }
-    $numbers = @($answer -split '[,\s]+' | Where-Object { $_ })
-    if (-not ($numbers | Where-Object { $_ -notmatch '^\d{1,3}$' -or [int]$_ -lt 1 -or [int]$_ -gt $Found.Count })) {
-      return $numbers | Select-Object -Unique | ForEach-Object { $Found[[int]$_ - 1] }
-    }
-    Write-Host "Please use numbers from 1 to $($Found.Count)."
-  }
-}
-
 # ---------- admin half ----------
 if ($AdminStep) {
   try {
@@ -85,11 +55,11 @@ if ($AdminStep) {
     Copy-Item "$PSScriptRoot\app\*", "$PSScriptRoot\install.ps1" $Dir -Force
     # Built from the source here, so nobody has to trust a ready-made .exe
     $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-    foreach ($exe in 'ConnectBuds', 'SifuCombo') {
-      Get-Process $exe -ErrorAction SilentlyContinue | Where-Object Path -eq "$Dir\$exe.exe" | Stop-Process -Force
-      $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\$exe.exe" "$Dir\$exe.cs"
-      if ($LASTEXITCODE) { throw "Could not build ${exe}: $result" }
-    }
+    Get-Process SifuCombo, ConnectBuds -ErrorAction SilentlyContinue | Where-Object Path -like "$Dir\*" | Stop-Process -Force
+    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\SifuCombo.exe" "$Dir\SifuCombo.cs"
+    if ($LASTEXITCODE) { throw "Could not build SifuCombo: $result" }
+    # Headphones connect moved to github.com/FizzyGS/earbuds-shortcut
+    Remove-Item "$Dir\ConnectBuds.*" -Force -ErrorAction SilentlyContinue
 
     # A touchpad that is off right now cannot be found, so a reinstall keeps the old answer
     $touchpad = [string](Find-Touchpad)
@@ -190,7 +160,6 @@ if (-not (Test-Path "$Data\power.json")) {
   @{ Scheme = $scheme; Overlay = "$overlay"; Values = @($values) } | ConvertTo-Json -Depth 4 | Set-Content "$Data\power.json" -Encoding UTF8
 }
 Invoke-AdminStep
-$headphones = Select-Headphones (Find-BluetoothAudio)
 
 Write-Host 'Shortcuts added to your desktop and Start menu:'
 New-Item -ItemType Directory -Force $menu | Out-Null
@@ -201,9 +170,9 @@ Add-Shortcut 'Max Battery'     $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode Max
 Add-Shortcut 'Quiet Gaming'    $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode QuietGaming" $icon
 Add-Shortcut 'Max Performance' $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode MaxPerformance" $icon
 if ($config.TouchpadId) { Add-Shortcut 'Touchpad On-Off' $wscript "`"$Dir\run-task.vbs`" Touchpad" "$env:SystemRoot\System32\main.cpl,0" 'Ctrl+Alt+F9' }
-# Running the installer again replaces the earlier choice
-foreach ($folder in $menu, $desktop) { Get-ChildItem $folder -Filter 'Connect *.lnk' | Where-Object { Test-Ours $_.FullName } | Remove-Item }
-foreach ($d in $headphones) { Add-Shortcut "Connect $($d.Name)" "$Dir\ConnectBuds.exe" "$($d.Address) `"$($d.Name)`"" "$env:SystemRoot\System32\bthprops.cpl,0" }
+# Headphones connect is its own tool now, so shortcuts from older versions go
+$oldConnect = @(foreach ($folder in $menu, $desktop) { Get-ChildItem $folder -Filter 'Connect *.lnk' | Where-Object { Test-Ours $_.FullName } })
+$oldConnect | Remove-Item
 if (Test-Path "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient\GameUserSettings.ini") {
   Add-Shortcut 'Sifu' $wscript "$hidden `"$Dir\sifu-launcher.ps1`"" "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+F'
 }
@@ -213,4 +182,5 @@ Write-Host ''
 if (Test-Omen) { Write-Host 'HP OMEN found: the modes also switch the fan profile.' }
 else { Write-Host 'Not an HP OMEN: everything works except switching the fan profile.' }
 if (-not (Test-Path $Smi)) { Write-Host 'No NVIDIA graphics found: the modes skip the graphics speed limit.' }
+if ($oldConnect) { Write-Host 'The headphones shortcut is now its own tool: https://github.com/FizzyGS/earbuds-shortcut' }
 Write-Host 'Done.' -ForegroundColor Green

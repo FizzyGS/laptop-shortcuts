@@ -17,7 +17,7 @@ jobs:
       - name: Check the install, run every mode
         run: |
           $dir = "$env:ProgramFiles\LaptopShortcuts"
-          foreach ($f in 'config.json','ConnectBuds.exe','SifuCombo.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
+          foreach ($f in 'config.json','SifuCombo.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts'
           foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
           $hasTouchpad = [bool](Get-Content "$dir\config.json" -Raw | ConvertFrom-Json).TouchpadId
