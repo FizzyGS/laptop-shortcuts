@@ -1,4 +1,4 @@
-# Laptop Shortcuts installer. Windows 10/11.
+﻿# Laptop Shortcuts installer. Windows 10/11.
 # Install:   irm https://raw.githubusercontent.com/FizzyGS/laptop-shortcuts/main/install.ps1 | iex
 # Uninstall: Start menu > Laptop Shortcuts > Uninstall
 param([switch]$Uninstall, [switch]$AdminStep, [string]$User)
@@ -45,7 +45,7 @@ if ($AdminStep) {
       Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
       $service = New-Object -ComObject Schedule.Service; $service.Connect()
       try { $service.GetFolder('\').DeleteFolder('LaptopShortcuts', 0) } catch {}
-      Get-Process SifuCombo -ErrorAction SilentlyContinue | Where-Object Path -eq "$Dir\SifuCombo.exe" | Stop-Process -Force
+      Get-Process SifuCombo, ChargeCard -ErrorAction SilentlyContinue | Where-Object Path -like "$Dir\*" | Stop-Process -Force
       Start-Sleep -Milliseconds 500
       Remove-Item $Dir -Recurse -Force
       exit 0
@@ -55,9 +55,12 @@ if ($AdminStep) {
     Copy-Item "$PSScriptRoot\app\*", "$PSScriptRoot\install.ps1" $Dir -Force
     # Built from the source here, so nobody has to trust a ready-made .exe
     $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-    Get-Process SifuCombo, ConnectBuds -ErrorAction SilentlyContinue | Where-Object Path -like "$Dir\*" | Stop-Process -Force
+    Get-Process SifuCombo, ConnectBuds, ChargeCard -ErrorAction SilentlyContinue | Where-Object Path -like "$Dir\*" | Stop-Process -Force
     $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\SifuCombo.exe" "$Dir\SifuCombo.cs"
     if ($LASTEXITCODE) { throw "Could not build SifuCombo: $result" }
+    # The Fast Charge card and the mode setup window are one program
+    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs"
+    if ($LASTEXITCODE) { throw "Could not build ChargeCard: $result" }
     # Headphones connect moved to github.com/FizzyGS/earbuds-shortcut
     Remove-Item "$Dir\ConnectBuds.*" -Force -ErrorAction SilentlyContinue
 
@@ -134,6 +137,10 @@ if ($Uninstall) {
     powercfg /setactive SCHEME_CURRENT
     $g = [Guid]$b.Overlay; [void][LaptopShortcuts.Native]::PowerSetActiveOverlayScheme([ref]$g)
   }
+  if (Test-Path "$Data\display.json") {
+    $size = (Get-Content "$Data\display.json" -Raw | ConvertFrom-Json).Size
+    if ($size -match '^(\d+)x(\d+)$') { [void][LaptopShortcuts.Native]::SetSize([int]$Matches[1], [int]$Matches[2]) }
+  }
   Set-RefreshRate High
   $sifu = "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient"
   if ((Test-Path "$Data\sifu-backup") -and (Test-Path $sifu)) { Copy-Item "$Data\sifu-backup\*" $sifu -Force }
@@ -146,6 +153,12 @@ if ($Uninstall) {
 }
 
 Write-Host 'Installing Laptop Shortcuts (Windows will ask for permission once)...'
+# Remember the screen resolution once, so uninstall can put it back after a lower-resolution mode
+. "$PSScriptRoot\app\lib.ps1"
+if (-not (Test-Path "$Data\display.json")) {
+  New-Item -ItemType Directory -Force $Data | Out-Null
+  @{ Size = [LaptopShortcuts.Native]::CurrentSize() } | ConvertTo-Json | Set-Content "$Data\display.json" -Encoding UTF8
+}
 # Remember the current power settings before the first mode changes them
 if (-not (Test-Path "$Data\power.json")) {
   . "$PSScriptRoot\app\lib.ps1"
@@ -169,6 +182,7 @@ $icon = "$env:SystemRoot\System32\powercpl.dll,0"
 Add-Shortcut 'Max Battery'     $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode MaxBattery" $icon
 Add-Shortcut 'Quiet Gaming'    $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode QuietGaming" $icon
 Add-Shortcut 'Max Performance' $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode MaxPerformance" $icon
+Add-Shortcut 'Mode Settings' "$Dir\ChargeCard.exe" '/settings' "$env:SystemRoot\System32\powercpl.dll,0" -MenuOnly
 if ($config.TouchpadId) { Add-Shortcut 'Touchpad On-Off' $wscript "`"$Dir\run-task.vbs`" Touchpad" "$env:SystemRoot\System32\main.cpl,0" 'Ctrl+Alt+F9' }
 # Headphones connect is its own tool now, so shortcuts from older versions go
 $oldConnect = @(foreach ($folder in $menu, $desktop) { Get-ChildItem $folder -Filter 'Connect *.lnk' | Where-Object { Test-Ours $_.FullName } })
