@@ -144,6 +144,7 @@ if ($Uninstall) {
   Set-RefreshRate High
   $sifu = "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient"
   if ((Test-Path "$Data\sifu-backup") -and (Test-Path $sifu)) { Copy-Item "$Data\sifu-backup\*" $sifu -Force }
+  Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LaptopShortcutsBatteryAlerts' -ErrorAction SilentlyContinue
   Get-ChildItem $desktop -Filter *.lnk | Where-Object { Test-Ours $_.FullName } | Remove-Item
   if (Test-Path $menu) { Remove-Item $menu -Recurse -Force }
   if (Test-Path $Data) { Remove-Item $Data -Recurse -Force }
@@ -173,6 +174,10 @@ if (-not (Test-Path "$Data\power.json")) {
   @{ Scheme = $scheme; Overlay = "$overlay"; Values = @($values) } | ConvertTo-Json -Depth 4 | Set-Content "$Data\power.json" -Encoding UTF8
 }
 Invoke-AdminStep
+
+# Battery alerts (80%, 100%, 20%): a small tray program that starts at sign-in. It exits by itself on a PC with no battery.
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LaptopShortcutsBatteryAlerts' -Value ('"{0}\ChargeCard.exe" /watch' -f $Dir)
+if (-not $env:CI) { Start-Process "$Dir\ChargeCard.exe" -ArgumentList '/watch' }
 
 Write-Host 'Shortcuts added to your desktop and Start menu:'
 New-Item -ItemType Directory -Force $menu | Out-Null
