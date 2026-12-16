@@ -17,12 +17,17 @@ jobs:
       - name: Check the install, run every mode
         run: |
           $dir = "$env:ProgramFiles\LaptopShortcuts"
-          foreach ($f in 'config.json','SifuCombo.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
+          foreach ($f in 'config.json','SifuCombo.exe','ChargeCard.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts'
-          foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
+          foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Mode Settings','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
           $hasTouchpad = [bool](Get-Content "$dir\config.json" -Raw | ConvertFrom-Json).TouchpadId
           if ($hasTouchpad) { throw 'found a touchpad on a machine without one' }
           if (Test-Path "$menu\Touchpad On-Off.lnk") { throw 'touchpad shortcut on a machine without a touchpad' }
+          # No setup window may block the test: save the default choices first
+          $p = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/save-defaults' -Wait -PassThru
+          if ($p.ExitCode) { throw "save-defaults failed: $($p.ExitCode)" }
+          $settings = Get-Content "$env:LOCALAPPDATA\LaptopShortcuts\settings.json" -Raw | ConvertFrom-Json
+          foreach ($m in 'MaxBattery','QuietGaming','MaxPerformance') { if (-not $settings.$m) { throw "no default choices saved for $m" } }
           foreach ($m in 'MaxBattery','QuietGaming','MaxPerformance') {
             foreach ($s in 'set-mode','hardware') {
               powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\$s.ps1" -Mode $m
@@ -32,12 +37,20 @@ jobs:
           }
           powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\auto-refresh.ps1"
           if ($LASTEXITCODE) { throw 'auto-refresh failed' }
+          # The Fast Charge card has nothing to show on a PC with no battery: it must exit by itself, cleanly
+          $card = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/card' -PassThru
+          if (-not $card.WaitForExit(30000)) { $card.Kill(); throw 'ChargeCard did not exit on a PC with no battery' }
+          if ($card.ExitCode) { throw "ChargeCard exited with $($card.ExitCode)" }
+          $p = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/clear' -Wait -PassThru
+          if ($p.ExitCode) { throw 'ChargeCard /clear failed' }
+          if (Get-Process ChargeCard -ErrorAction SilentlyContinue) { throw 'ChargeCard still running' }
       - name: Install again on top
         run: .\install.ps1
       - name: Uninstall
         run: |
           & "$env:ProgramFiles\LaptopShortcuts\install.ps1" -Uninstall
           if (Test-Path "$env:ProgramFiles\LaptopShortcuts") { throw 'program folder left behind' }
+          if (Test-Path "$env:LOCALAPPDATA\LaptopShortcuts") { throw 'saved settings left behind' }
           if (Get-ScheduledTask -TaskPath '\LaptopShortcuts\' -ErrorAction SilentlyContinue) { throw 'tasks left behind' }
           if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts')) { throw 'shortcuts left behind' }
           powercfg /qh SCHEME_CURRENT SUB_PROCESSOR | Out-File "$env:RUNNER_TEMP\power-after.txt"
