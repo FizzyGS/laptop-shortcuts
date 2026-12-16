@@ -73,6 +73,16 @@ Plug in with Max Battery on and a small card opens in the bottom right corner. I
 
 The graphics chip is read from Windows' own GPU counters and the device power state. The card never calls `nvidia-smi`, because asking the driver can wake the chip.
 
+## Battery alerts
+
+A tiny tray program starts at sign-in and tells you when to act:
+
+- **80% on the charger:** unplug to keep the battery healthy.
+- **100% on the charger:** the battery is full, unplug.
+- **20% on battery:** plug in.
+
+Each notice comes once per crossing. Windows cannot stop charging by itself (that is a BIOS setting, for example HP's Adaptive Battery Extender), so this only tells you. Right-click its tray icon to quit. Uninstall removes it, and it exits by itself on a PC with no battery.
+
 ### What it really does
 
 Measured on an OMEN Transcend 14 (RTX 4070) with the original HP charger, between 58% and 66% battery, about 2.5 minutes per row, the same apps open:

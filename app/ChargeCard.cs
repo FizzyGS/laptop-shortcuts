@@ -5,6 +5,7 @@
 //   ChargeCard.exe /settings          Mode Settings, pick any mode
 //   ChargeCard.exe /save-defaults     write the default choices for every mode that has none
 //   ChargeCard.exe /clear             remove a leftover CPU cap and exit
+//   ChargeCard.exe /watch             battery alerts (80%, 100%, 20%), tray icon only; started at sign-in
 // WinForms on purpose: it opens fast and the compiler ships with Windows.
 // Window, drag, scaling and tray drawing follow earbuds-shortcut (BudsWindow.cs, BudsTray.cs).
 
@@ -36,6 +37,7 @@ static class Program
             switch (command)
             {
                 case "/clear": CpuCap.Clear(); return 0;
+                case "/watch": return BatteryWatch.Run();
                 case "/save-defaults": Settings.SaveDefaults(); return 0;
                 case "/setup":
                     if (args.Length < 2 || Settings.Modes.IndexOf(args[1]) < 0) return 2;
@@ -398,7 +400,8 @@ class ChargeTray : IDisposable
             return key != null && (key.GetValue("SystemUsesLightTheme") as int?) == 1;
     }
 
-    public void Balloon(string text) { icon.ShowBalloonTip(5000, "Fast Charge", text, ToolTipIcon.Warning); }
+    public void Balloon(string text) { Balloon("Fast Charge", text); }
+    public void Balloon(string title, string text) { icon.ShowBalloonTip(8000, title, text, ToolTipIcon.Info); }
 
     // The ring is the battery level, orange while charging is slower than it should be.
     public void Update(double watts, double percent, bool warn)
@@ -641,5 +644,55 @@ class ChargeApp : ApplicationContext
         window.Quitting = true;
         tray.Dispose();
         ExitThread();
+    }
+}
+
+// Battery alerts: runs from sign-in, tray icon only. A notice at 80% and 100% on the charger (unplug), and at 20% on battery (plug in).
+// Windows cannot stop charging by itself, so this only tells you. Each notice comes once per crossing.
+class BatteryWatch : ApplicationContext
+{
+    public static int Run()
+    {
+        bool created;
+        using (var mutex = new Mutex(true, "LaptopShortcuts.BatteryWatch", out created))
+        {
+            if (!created) return 0;
+            var first = Sensors.ReadBattery();
+            if (!first.Present) return 0;   // no battery, nothing to watch
+            Application.Run(new BatteryWatch(first));
+            return 0;
+        }
+    }
+
+    readonly ChargeTray tray = new ChargeTray();
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 30000 };
+    bool sent80, sent100, sent20;
+
+    BatteryWatch(BatteryReading first)
+    {
+        // Already past a line when it starts (sign-in at 85%): no notice for that one
+        sent80 = first.PowerOnline && first.Percent >= 80;
+        sent100 = first.PowerOnline && first.Percent >= 99;
+        sent20 = !first.PowerOnline && first.Percent <= 20;
+        tray.Clicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/card") { UseShellExecute = false }); } catch { } };
+        tray.SettingsClicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/settings") { UseShellExecute = false }); } catch { } };
+        tray.QuitClicked += () => { tray.Dispose(); ExitThread(); };
+        timer.Tick += (s, e) => Check(Sensors.ReadBattery());
+        timer.Start();
+        Check(first);
+    }
+
+    void Check(BatteryReading b)
+    {
+        if (!b.Present) return;
+        tray.Update(b.Charging ? b.Watts : 0, b.Percent, false);
+        if (!b.PowerOnline) { sent80 = sent100 = false; } else { sent20 = false; }
+        if (b.PowerOnline && b.Percent < 75) sent80 = false;
+        if (b.PowerOnline && b.Percent < 95) sent100 = false;
+        if (!b.PowerOnline && b.Percent > 25) sent20 = false;
+
+        if (b.PowerOnline && b.Percent >= 99 && !sent100) { sent100 = sent80 = true; tray.Balloon("Battery full", "The battery is full. Unplug the charger."); }
+        else if (b.PowerOnline && b.Percent >= 80 && !sent80) { sent80 = true; tray.Balloon("Battery at 80%", "Unplug the charger to keep the battery healthy."); }
+        else if (!b.PowerOnline && b.Percent <= 20 && !sent20) { sent20 = true; tray.Balloon("Battery at " + Math.Round(b.Percent) + "%", "Plug in the charger."); }
     }
 }

@@ -41,6 +41,9 @@ jobs:
           $card = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/card' -PassThru
           if (-not $card.WaitForExit(30000)) { $card.Kill(); throw 'ChargeCard did not exit on a PC with no battery' }
           if ($card.ExitCode) { throw "ChargeCard exited with $($card.ExitCode)" }
+          $watch = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/watch' -PassThru
+          if (-not $watch.WaitForExit(30000)) { $watch.Kill(); throw 'battery alerts did not exit on a PC with no battery' }
+          if ($watch.ExitCode) { throw "battery alerts exited with $($watch.ExitCode)" }
           $p = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/clear' -Wait -PassThru
           if ($p.ExitCode) { throw 'ChargeCard /clear failed' }
           if (Get-Process ChargeCard -ErrorAction SilentlyContinue) { throw 'ChargeCard still running' }
