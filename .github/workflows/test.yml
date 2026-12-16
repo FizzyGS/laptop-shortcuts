@@ -24,7 +24,8 @@ jobs:
           if ($hasTouchpad) { throw 'found a touchpad on a machine without one' }
           if (Test-Path "$menu\Touchpad On-Off.lnk") { throw 'touchpad shortcut on a machine without a touchpad' }
           # No setup window may block the test: save the default choices first
-          & "$dir\ChargeCard.exe" /save-defaults
+          $p = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/save-defaults' -Wait -PassThru
+          if ($p.ExitCode) { throw "save-defaults failed: $($p.ExitCode)" }
           $settings = Get-Content "$env:LOCALAPPDATA\LaptopShortcuts\settings.json" -Raw | ConvertFrom-Json
           foreach ($m in 'MaxBattery','QuietGaming','MaxPerformance') { if (-not $settings.$m) { throw "no default choices saved for $m" } }
           foreach ($m in 'MaxBattery','QuietGaming','MaxPerformance') {
@@ -40,8 +41,8 @@ jobs:
           $card = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/card' -PassThru
           if (-not $card.WaitForExit(30000)) { $card.Kill(); throw 'ChargeCard did not exit on a PC with no battery' }
           if ($card.ExitCode) { throw "ChargeCard exited with $($card.ExitCode)" }
-          & "$dir\ChargeCard.exe" /clear
-          if ($LASTEXITCODE) { throw 'ChargeCard /clear failed' }
+          $p = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/clear' -Wait -PassThru
+          if ($p.ExitCode) { throw 'ChargeCard /clear failed' }
           if (Get-Process ChargeCard -ErrorAction SilentlyContinue) { throw 'ChargeCard still running' }
       - name: Install again on top
         run: .\install.ps1
