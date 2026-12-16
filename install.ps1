@@ -176,6 +176,7 @@ if (-not (Test-Path "$Data\power.json")) {
 Invoke-AdminStep
 
 # Battery alerts (80%, 100%, 20%): a small tray program that starts at sign-in. It exits by itself on a PC with no battery.
+New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LaptopShortcutsBatteryAlerts' -Value ('"{0}\ChargeCard.exe" /watch' -f $Dir)
 if (-not $env:CI) { Start-Process "$Dir\ChargeCard.exe" -ArgumentList '/watch' }
 
