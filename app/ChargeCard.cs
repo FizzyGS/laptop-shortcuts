@@ -694,9 +694,9 @@ class BatteryWatch : ApplicationContext
     BatteryWatch(BatteryReading first)
     {
         // Already past a line when it starts (sign-in at 85%): no alert for that one
-        sent80 = first.PowerOnline && first.Percent >= 80;
-        sent100 = first.PowerOnline && first.Percent >= 99;
-        sent20 = !first.PowerOnline && first.Percent <= 20;
+        sent80 = first.PowerOnline && first.Shown >= 80;
+        sent100 = first.PowerOnline && first.Shown >= 99;
+        sent20 = !first.PowerOnline && first.Shown <= 20;
         tray.Clicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/card") { UseShellExecute = false }); } catch { } };
         tray.SettingsClicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/settings") { UseShellExecute = false }); } catch { } };
         tray.QuitClicked += () => { Dismiss(); tray.Dispose(); ExitThread(); };
@@ -711,6 +711,7 @@ class BatteryWatch : ApplicationContext
     {
         Dismiss();
         alertKind = kind; shownAt = DateTime.Now;
+        try { File.AppendAllText(Path.Combine(Settings.Folder, "alerts.log"), DateTime.Now + "  " + kind + "  " + heading + "\r\n"); } catch { }
         alert = new AlertCard(heading, message, urgent);
         alert.FormClosed += (s, e) => { alert = null; };
         alert.Show();
@@ -722,14 +723,14 @@ class BatteryWatch : ApplicationContext
         if (!b.Present) return;
         tray.Update(b.Charging ? b.Watts : 0, b.Percent, false);
         if (!b.PowerOnline) { sent80 = sent100 = false; } else { sent20 = false; }
-        if (b.PowerOnline && b.Percent < 75) sent80 = false;
-        if (b.PowerOnline && b.Percent < 95) sent100 = false;
-        if (!b.PowerOnline && b.Percent > 25) sent20 = false;
+        if (b.PowerOnline && b.Shown < 75) sent80 = false;
+        if (b.PowerOnline && b.Shown < 95) sent100 = false;
+        if (!b.PowerOnline && b.Shown > 25) sent20 = false;
 
         string kind = null, heading = null, message = null; bool urgent = false;
-        if (b.PowerOnline && b.Percent >= 99) { kind = "100"; heading = "Battery full"; message = "The battery is full. Unplug the charger."; }
-        else if (b.PowerOnline && b.Percent >= 80) { kind = "80"; heading = "Battery at " + Math.Floor(b.Percent) + "%"; message = "Unplug the charger now to keep the battery healthy."; }
-        else if (!b.PowerOnline && b.Percent <= 20) { kind = "20"; heading = "Battery at " + Math.Round(b.Percent) + "%"; message = "Plug in the charger."; urgent = true; }
+        if (b.PowerOnline && b.Shown >= 99) { kind = "100"; heading = "Battery full"; message = "The battery is full. Unplug the charger."; }
+        else if (b.PowerOnline && b.Shown >= 80) { kind = "80"; heading = "Battery at " + b.Shown + "%"; message = "Unplug the charger now to keep the battery healthy."; }
+        else if (!b.PowerOnline && b.Shown <= 20) { kind = "20"; heading = "Battery at " + b.Shown + "%"; message = "Plug in the charger."; urgent = true; }
 
         // An alert whose reason is gone closes by itself
         if (alert != null && alertKind != kind) Dismiss();
