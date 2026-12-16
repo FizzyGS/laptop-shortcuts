@@ -75,13 +75,13 @@ The graphics chip is read from Windows' own GPU counters and the device power st
 
 ## Battery alerts
 
-A tiny tray program starts at sign-in and tells you when to act:
+A tiny tray program starts at sign-in and tells you when to act. A Windows notification was too easy to miss, so it uses its own card:
 
 - **80% on the charger:** unplug to keep the battery healthy.
 - **100% on the charger:** the battery is full, unplug.
 - **20% on battery:** plug in.
 
-Each notice comes once per crossing. Windows cannot stop charging by itself (that is a BIOS setting, for example HP's Adaptive Battery Extender), so this only tells you. Right-click its tray icon to quit. Uninstall removes it, and it exits by itself on a PC with no battery.
+Each alert is a card on top of everything in the bottom right corner, with a sound. It stays until you click **Got it** or the situation ends (you unplug, or plug in), and comes back every 5 minutes if you ignore it. It comes once per crossing. Windows cannot stop charging by itself (that is a BIOS setting, for example HP's Adaptive Battery Extender), so this only tells you. Right-click its tray icon to quit. Uninstall removes it, and it exits by itself on a PC with no battery.
 
 ### What it really does
 
