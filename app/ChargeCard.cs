@@ -647,8 +647,30 @@ class ChargeApp : ApplicationContext
     }
 }
 
-// Battery alerts: runs from sign-in, tray icon only. A notice at 80% and 100% on the charger (unplug), and at 20% on battery (plug in).
-// Windows cannot stop charging by itself, so this only tells you. Each notice comes once per crossing.
+// The alert you cannot miss: a card on top of everything, bottom right, with a sound. It stays until you click
+// "Got it" or the situation ends (you unplug, or plug in). A Windows notification was too easy to miss.
+class AlertCard : CardForm
+{
+    public AlertCard(string heading, string message, bool urgent) : base("Battery alert")
+    {
+        var title = NewLabel(heading, urgent ? Low : Ink); title.Font = new Font("Segoe UI Semibold", 20 * Zoom, GraphicsUnit.Pixel);
+        var text = NewLabel(message, Ink); text.Font = new Font("Segoe UI", 15 * Zoom, GraphicsUnit.Pixel);
+        var ok = NewButton("Got it", Ink); ok.ForeColor = Card; ok.Click += (s, e) => Close();
+        int pad = S(24), width = S(380), inner = width - 2 * pad, y = S(20);
+        title.SetBounds(pad - S(3), y, inner, S(30)); y += S(38);
+        int h = TextRenderer.MeasureText(text.Text + " ", text.Font, new Size(inner, 0), TextFormatFlags.WordBreak).Height;
+        text.SetBounds(pad - S(3), y, inner + S(3), h + S(2)); y += h + S(20);
+        ok.SetBounds(pad, y, inner, S(40)); y += S(40);
+        int height = y + S(20);
+        var area = Screen.PrimaryScreen.WorkingArea;
+        SetBounds(area.Right - width - S(20), area.Bottom - height - S(20), width, height);
+        KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter) Close(); };
+    }
+}
+
+// Battery alerts: runs from sign-in, tray icon only. Alerts at 80% and 100% on the charger (unplug) and at 20% on battery (plug in).
+// Windows cannot stop charging by itself, so this only tells you. Each alert comes once per crossing, with a sound, and
+// comes back every 5 minutes if you ignore it and nothing changed.
 class BatteryWatch : ApplicationContext
 {
     public static int Run()
@@ -665,21 +687,34 @@ class BatteryWatch : ApplicationContext
     }
 
     readonly ChargeTray tray = new ChargeTray();
-    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 30000 };
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 20000 };
     bool sent80, sent100, sent20;
+    AlertCard alert; string alertKind; DateTime shownAt = DateTime.MinValue;
 
     BatteryWatch(BatteryReading first)
     {
-        // Already past a line when it starts (sign-in at 85%): no notice for that one
+        // Already past a line when it starts (sign-in at 85%): no alert for that one
         sent80 = first.PowerOnline && first.Percent >= 80;
         sent100 = first.PowerOnline && first.Percent >= 99;
         sent20 = !first.PowerOnline && first.Percent <= 20;
         tray.Clicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/card") { UseShellExecute = false }); } catch { } };
         tray.SettingsClicked += () => { try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/settings") { UseShellExecute = false }); } catch { } };
-        tray.QuitClicked += () => { tray.Dispose(); ExitThread(); };
+        tray.QuitClicked += () => { Dismiss(); tray.Dispose(); ExitThread(); };
         timer.Tick += (s, e) => Check(Sensors.ReadBattery());
         timer.Start();
         Check(first);
+    }
+
+    void Dismiss() { if (alert != null) { try { alert.Close(); alert.Dispose(); } catch { } alert = null; alertKind = null; } }
+
+    void Show(string kind, string heading, string message, bool urgent)
+    {
+        Dismiss();
+        alertKind = kind; shownAt = DateTime.Now;
+        alert = new AlertCard(heading, message, urgent);
+        alert.FormClosed += (s, e) => { alert = null; };
+        alert.Show();
+        System.Media.SystemSounds.Exclamation.Play();
     }
 
     void Check(BatteryReading b)
@@ -691,8 +726,17 @@ class BatteryWatch : ApplicationContext
         if (b.PowerOnline && b.Percent < 95) sent100 = false;
         if (!b.PowerOnline && b.Percent > 25) sent20 = false;
 
-        if (b.PowerOnline && b.Percent >= 99 && !sent100) { sent100 = sent80 = true; tray.Balloon("Battery full", "The battery is full. Unplug the charger."); }
-        else if (b.PowerOnline && b.Percent >= 80 && !sent80) { sent80 = true; tray.Balloon("Battery at 80%", "Unplug the charger to keep the battery healthy."); }
-        else if (!b.PowerOnline && b.Percent <= 20 && !sent20) { sent20 = true; tray.Balloon("Battery at " + Math.Round(b.Percent) + "%", "Plug in the charger."); }
+        string kind = null, heading = null, message = null; bool urgent = false;
+        if (b.PowerOnline && b.Percent >= 99) { kind = "100"; heading = "Battery full"; message = "The battery is full. Unplug the charger."; }
+        else if (b.PowerOnline && b.Percent >= 80) { kind = "80"; heading = "Battery at " + Math.Floor(b.Percent) + "%"; message = "Unplug the charger now to keep the battery healthy."; }
+        else if (!b.PowerOnline && b.Percent <= 20) { kind = "20"; heading = "Battery at " + Math.Round(b.Percent) + "%"; message = "Plug in the charger."; urgent = true; }
+
+        // An alert whose reason is gone closes by itself
+        if (alert != null && alertKind != kind) Dismiss();
+        if (kind == null) return;
+
+        bool first = kind == "100" ? !sent100 : kind == "80" ? !sent80 : !sent20;
+        if (first) { if (kind == "100") sent100 = sent80 = true; else if (kind == "80") sent80 = true; else sent20 = true; Show(kind, heading, message, urgent); }
+        else if (alert == null && (DateTime.Now - shownAt).TotalMinutes >= 5) Show(kind, heading, message, urgent);   // ignored: remind again
     }
 }
