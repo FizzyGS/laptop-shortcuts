@@ -46,6 +46,17 @@ Change them later with **Mode Settings** in the Start menu, or the gear button o
 
 A lower resolution probably saves little on the desktop, because the screen still lights the same area. It mostly cuts graphics work. Windows may also move or resize open windows. That is why **Full** is the default.
 
+Measured unplugged on an OMEN Transcend 14 (2880x1800 OLED), same brightness and apps, 2 minutes per row, one run each:
+
+| Screen | Power drawn from the battery |
+| --- | --- |
+| 2880x1800 at 60 Hz | 13.5 W |
+| 2880x1800 at 120 Hz | 18.2 W |
+| 1920x1200 at 60 Hz | 19.2 W (a spike while Windows redrew the windows; the quietest sample was 14.1 W) |
+| 1920x1200 at 120 Hz | 19.4 W |
+
+60 Hz instead of 120 Hz saves about 4.7 W here. The lower resolution saved nothing that these runs could show.
+
 ## Fast Charge
 
 Plug in with Max Battery on and a small card opens in the bottom right corner. It cannot make the charger faster. It cuts what the laptop uses while charging and shows the real charging speed.
