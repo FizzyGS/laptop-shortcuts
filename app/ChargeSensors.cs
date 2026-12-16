@@ -15,7 +15,8 @@ class BatteryReading
 {
     public bool Present, PowerOnline, Charging;
     public double Watts;                 // power going into the battery
-    public double Percent;               // 0..100
+    public double Percent;               // 0..100, from the battery's own capacity numbers
+    public double Shown;                 // the percent Windows shows in the taskbar (what the alerts follow)
     public long RemainingMwh, FullMwh;
 }
 
@@ -59,6 +60,8 @@ static class Sensors
             foreach (ManagementObject o in fullQuery.Get()) { b.FullMwh = Convert.ToInt64(o["FullChargedCapacity"]); break; }
             if (b.FullMwh > 0) b.Percent = Math.Min(100.0, 100.0 * b.RemainingMwh / b.FullMwh);
             if (b.FullMwh <= 0) b.Present = false;
+            float windows = System.Windows.Forms.SystemInformation.PowerStatus.BatteryLifePercent;
+            b.Shown = windows >= 0 && windows <= 1 ? Math.Round(windows * 100) : Math.Round(b.Percent);
         }
         catch { b.Present = false; }
         return b;
