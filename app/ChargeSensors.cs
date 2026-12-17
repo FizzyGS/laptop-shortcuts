@@ -170,6 +170,9 @@ static class Sensors
     {
         Process p;
         try { p = Process.GetProcessById(pid); } catch { return null; }
+        // A closed program can still be found while something else holds a handle to it, and its GPU counter
+        // lingers until the driver lets go. Only a running program counts.
+        try { if (p.HasExited) return null; } catch { }
         string path = PathOf(pid), exe = p.ProcessName;
         var app = new GpuApp { Pid = pid, Path = path, Name = exe };
         string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
