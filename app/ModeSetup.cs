@@ -227,7 +227,7 @@ class SetupWindow : CardForm
         rates = Display.Rates(full);
 
         title = NewLabel("", Ink); title.Font = new Font("Segoe UI Semibold", 16 * Zoom, GraphicsUnit.Pixel);
-        note = NewLabel(chooser ? "Pick a mode and change what it does." : "Pick once. Later clicks only switch the mode. Change it any time in Mode Settings.", Quiet);
+        note = NewLabel(chooser ? "Pick a mode and change what it does." : "Pick once. Later clicks only switch the mode. Change it any time with Edit in the Laptop Hub.", Quiet);
         modePick = Add(new Segmented(Settings.ModeNames, Settings.Modes.IndexOf(mode)));
         refreshName = NewLabel("Refresh rate", Quiet);
         var rateItems = new List<string>(); foreach (var r in rates) rateItems.Add(r + " Hz"); rateItems.Add("Auto");

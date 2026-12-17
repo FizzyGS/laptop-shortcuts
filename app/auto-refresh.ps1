@@ -1,5 +1,5 @@
 ﻿# Runs at sign-in and when the charger is plugged in or out. Follows the refresh rate saved for the current mode.
-# Max Battery plugged in also opens the Fast Charge card (it closes itself when unplugged).
+# Max Battery plugged in also opens the Laptop Hub to show the charging speed.
 . "$PSScriptRoot\lib.ps1"
 Start-Sleep -Seconds 2
 $mode = $null

@@ -1,4 +1,4 @@
-name: test
+﻿name: test
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -19,7 +19,9 @@ jobs:
           $dir = "$env:ProgramFiles\LaptopShortcuts"
           foreach ($f in 'config.json','SifuCombo.exe','ChargeCard.exe') { if (-not (Test-Path "$dir\$f")) { throw "missing $f" } }
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Laptop Shortcuts'
-          foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Mode Settings','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
+          foreach ($n in 'Laptop Hub','Uninstall') { if (-not (Test-Path "$menu\$n.lnk")) { throw "missing $n shortcut" } }
+          foreach ($n in 'Max Battery','Quiet Gaming','Max Performance','Mode Settings') { if (Test-Path "$menu\$n.lnk") { throw "old $n shortcut still there" } }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Laptop Hub.lnk'))) { throw 'no Laptop Hub shortcut on the desktop' }
           $hasTouchpad = [bool](Get-Content "$dir\config.json" -Raw | ConvertFrom-Json).TouchpadId
           if ($hasTouchpad) { throw 'found a touchpad on a machine without one' }
           if (Test-Path "$menu\Touchpad On-Off.lnk") { throw 'touchpad shortcut on a machine without a touchpad' }
@@ -41,6 +43,10 @@ jobs:
           $card = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/card' -PassThru
           if (-not $card.WaitForExit(30000)) { $card.Kill(); throw 'ChargeCard did not exit on a PC with no battery' }
           if ($card.ExitCode) { throw "ChargeCard exited with $($card.ExitCode)" }
+          # The hub window and tray icon must build and read once without a battery, then exit
+          $self = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/selftest' -PassThru
+          if (-not $self.WaitForExit(30000)) { $self.Kill(); throw 'hub selftest hung' }
+          if ($self.ExitCode) { throw "hub selftest exited with $($self.ExitCode)" }
           $watch = Start-Process "$dir\ChargeCard.exe" -ArgumentList '/watch' -PassThru
           if (-not $watch.WaitForExit(30000)) { $watch.Kill(); throw 'battery alerts did not exit on a PC with no battery' }
           if ($watch.ExitCode) { throw "battery alerts exited with $($watch.ExitCode)" }

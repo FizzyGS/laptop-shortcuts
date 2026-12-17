@@ -14,8 +14,7 @@ if (-not (Get-SavedChoice $Mode) -and (Test-Path $exe)) {
 }
 $choice = Get-ModeChoice $Mode
 
-# Any mode click closes the Fast Charge card and takes off a CPU cap that Screen off may have left
-Get-Process ChargeCard -ErrorAction SilentlyContinue | Where-Object Path -eq $exe | Stop-Process -Force
+# Any mode click takes off a CPU cap that Screen off may have left. The hub keeps running.
 Clear-CpuCap
 
 switch ($Mode) {
@@ -35,7 +34,7 @@ if (-not $SkipSifu -and (Test-Path "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsC
     -not (Get-Process Sifu-Win64-Shipping -ErrorAction SilentlyContinue)) {
   & "$PSScriptRoot\sifu-launcher.ps1" -Mode $Mode -NoLaunch
 }
-# Max Battery on the charger: same power saving, plus the Fast Charge card
+# Max Battery on the charger: same power saving, and the hub opens to show the charging speed
 if ($Mode -eq 'MaxBattery' -and (Test-Path $exe) -and (Test-HasBattery) -and -not (Test-OnBattery)) { Start-Process $exe -ArgumentList '/card' }
 Show-Toast $text
 exit 0
