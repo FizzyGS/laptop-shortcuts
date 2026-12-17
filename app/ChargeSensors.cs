@@ -15,6 +15,7 @@ class BatteryReading
 {
     public bool Present, PowerOnline, Charging;
     public double Watts;                 // power going into the battery
+    public double DrawWatts;             // power taken out of the battery while unplugged
     public double Percent;               // 0..100, from the battery's own capacity numbers
     public double Shown;                 // the percent Windows shows in the taskbar (what the alerts follow)
     public long RemainingMwh, FullMwh;
@@ -54,6 +55,7 @@ static class Sensors
                 b.PowerOnline = Convert.ToBoolean(o["PowerOnline"]);
                 b.Charging = Convert.ToBoolean(o["Charging"]);
                 b.Watts = Convert.ToDouble(o["ChargeRate"]) / 1000.0;
+                b.DrawWatts = Convert.ToDouble(o["DischargeRate"]) / 1000.0;
                 b.RemainingMwh = Convert.ToInt64(o["RemainingCapacity"]);
                 break;
             }

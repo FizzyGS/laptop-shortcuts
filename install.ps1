@@ -58,8 +58,8 @@ if ($AdminStep) {
     Get-Process SifuCombo, ConnectBuds, ChargeCard -ErrorAction SilentlyContinue | Where-Object Path -like "$Dir\*" | Stop-Process -Force
     $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\SifuCombo.exe" "$Dir\SifuCombo.cs"
     if ($LASTEXITCODE) { throw "Could not build SifuCombo: $result" }
-    # The Fast Charge card and the mode setup window are one program
-    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs"
+    # The Laptop Hub, its Fast Charge panel, the battery alerts and the mode setup window are one program
+    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs" "$Dir\Hub.cs"
     if ($LASTEXITCODE) { throw "Could not build ChargeCard: $result" }
     # Headphones connect moved to github.com/FizzyGS/earbuds-shortcut
     Remove-Item "$Dir\ConnectBuds.*" -Force -ErrorAction SilentlyContinue
@@ -175,7 +175,7 @@ if (-not (Test-Path "$Data\power.json")) {
 }
 Invoke-AdminStep
 
-# Battery alerts (80%, 100%, 20%): a small tray program that starts at sign-in. It exits by itself on a PC with no battery.
+# The hub starts hidden at sign-in (tray icon) so the battery alerts always run. It exits by itself on a PC with no battery.
 New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Force | Out-Null
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LaptopShortcutsBatteryAlerts' -Value ('"{0}\ChargeCard.exe" /watch' -f $Dir)
 if (-not $env:CI) { Start-Process "$Dir\ChargeCard.exe" -ArgumentList '/watch' }
@@ -185,16 +185,22 @@ New-Item -ItemType Directory -Force $menu | Out-Null
 $config = Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json
 $hidden = "`"$Dir\run-hidden.vbs`""
 $icon = "$env:SystemRoot\System32\powercpl.dll,0"
-Add-Shortcut 'Max Battery'     $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode MaxBattery" $icon
-Add-Shortcut 'Quiet Gaming'    $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode QuietGaming" $icon
-Add-Shortcut 'Max Performance' $wscript "$hidden `"$Dir\set-mode.ps1`" -Mode MaxPerformance" $icon
-Add-Shortcut 'Mode Settings' "$Dir\ChargeCard.exe" '/settings' "$env:SystemRoot\System32\powercpl.dll,0" -MenuOnly
-if ($config.TouchpadId) { Add-Shortcut 'Touchpad On-Off' $wscript "`"$Dir\run-task.vbs`" Touchpad" "$env:SystemRoot\System32\main.cpl,0" 'Ctrl+Alt+F9' }
+# One shortcut does everything: modes, their settings, charging, alerts, touchpad and Sifu all live in the hub.
+# Older versions had a shortcut for each; ours go (shortcuts you made yourself are never touched).
+foreach ($folder in $menu, $desktop) {
+  foreach ($old in 'Max Battery', 'Quiet Gaming', 'Max Performance', 'Mode Settings', 'Touchpad On-Off', 'Sifu') {
+    $path = Join-Path $folder "$old.lnk"
+    if ((Test-Path $path) -and (Test-Ours $path)) { Remove-Item $path }
+  }
+}
+Add-Shortcut 'Laptop Hub' "$Dir\ChargeCard.exe" '' $icon
+# The two hotkeys keep working: Start menu only, no desktop clutter
+if ($config.TouchpadId) { Add-Shortcut 'Touchpad On-Off' $wscript "`"$Dir\run-task.vbs`" Touchpad" "$env:SystemRoot\System32\main.cpl,0" 'Ctrl+Alt+F9' -MenuOnly }
 # Headphones connect is its own tool now, so shortcuts from older versions go
 $oldConnect = @(foreach ($folder in $menu, $desktop) { Get-ChildItem $folder -Filter 'Connect *.lnk' | Where-Object { Test-Ours $_.FullName } })
 $oldConnect | Remove-Item
 if (Test-Path "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient\GameUserSettings.ini") {
-  Add-Shortcut 'Sifu' $wscript "$hidden `"$Dir\sifu-launcher.ps1`"" "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+F'
+  Add-Shortcut 'Sifu' $wscript "$hidden `"$Dir\sifu-launcher.ps1`"" "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+F' -MenuOnly
 }
 Add-Shortcut 'Uninstall' "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File `"$Dir\install.ps1`" -Uninstall" "$env:SystemRoot\System32\shell32.dll,31" -MenuOnly
 
