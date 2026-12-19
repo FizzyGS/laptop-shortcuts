@@ -1,4 +1,4 @@
-﻿# Laptop Shortcuts installer. Windows 10/11.
+# Laptop Shortcuts installer. Windows 10/11.
 # Install:   irm https://raw.githubusercontent.com/FizzyGS/laptop-shortcuts/main/install.ps1 | iex
 # Uninstall: Start menu > Laptop Shortcuts > Uninstall
 param([switch]$Uninstall, [switch]$AdminStep, [string]$User)
