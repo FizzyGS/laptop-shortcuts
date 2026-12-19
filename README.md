@@ -1,8 +1,14 @@
 # Laptop Shortcuts
 
-One control hub for a Windows laptop: switch between long battery, quiet gaming and full power, see what the battery is doing, and get told when to plug in or unplug.
+<p align="center"><img src="docs/hero.png" width="100%" alt="The Laptop Hub with its modes and live charging speed, next to a battery alert"></p>
 
-**Made for HP OMEN, built to work on other Windows 10/11 laptops too.** Only the fan profile is OMEN-only. The installer detects your hardware and skips anything your laptop doesn't have.
+<div align="center">
+
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6) ![Made for HP OMEN](https://img.shields.io/badge/made%20for-HP%20OMEN-17BE8C) ![Works on other laptops](https://img.shields.io/badge/other%20laptops-supported-17BE8C) ![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)
+
+</div>
+
+One control hub for a Windows laptop: switch between **long battery**, **quiet gaming** and **full power**, see what the battery is doing, and get told when to plug in or unplug.
 
 ## Install
 
@@ -12,17 +18,46 @@ Open PowerShell (press Start, type `powershell`, press Enter), paste this and pr
 irm https://raw.githubusercontent.com/FizzyGS/laptop-shortcuts/main/install.ps1 | iex
 ```
 
-Windows asks for permission once. One **Laptop Hub** shortcut then appears on your desktop and in the Start menu, and the hub starts hidden in the tray at every sign-in so the battery alerts always run.
-
-The first time you pick **Max Battery**, **Quiet Gaming** or **Max Performance**, a small setup window opens for that mode. Choose, click **Save and turn on**, and from then on a click only switches the mode.
+Windows asks for permission once. A **Laptop Hub** shortcut appears on your desktop and in the Start menu, and the hub starts hidden in the tray at every sign-in so the battery alerts always run.
 
 Prefer a download? Click **Code > Download ZIP**, extract it, and double-click `Install.bat`.
 
-## The Laptop Hub
+## What it does
 
-![The Laptop Hub](card.png)
+<img src="docs/guide.png" width="100%" alt="Pick a mode, see the real numbers, and change what each mode does">
 
-One window for everything. Open it from the desktop shortcut, the Start menu, or a click on its tray icon (the ring shows the battery level). **X** or `Esc` hides it to the tray, where it keeps watching the battery.
+## The tray icon is your battery
+
+<img src="docs/tray.png" width="100%" alt="Tray icon states: full, half, and red when you should act">
+
+## The three modes
+
+| | Max Battery | Quiet Gaming | Max Performance |
+| --- | --- | --- | --- |
+| **Power** | Best efficiency | Balanced | Best performance |
+| **CPU turbo** | Off | Off | On |
+| **Screen** | 60 Hz, 35% brightness | Auto refresh rate | Auto refresh rate |
+| **Graphics limit** | About a quarter of top speed | About 60% of top speed | None |
+
+These are the defaults. The first click on a mode lets you choose; **Edit** changes it later.
+
+## What works on which laptop
+
+| Feature | HP OMEN | Other laptops |
+| --- | --- | --- |
+| Power mode, CPU turbo, refresh rate, brightness | Yes | Yes |
+| Fan profile (Eco / Default / Performance) | Yes | No |
+| Graphics speed limit | NVIDIA only | NVIDIA only |
+| Touchpad On-Off | Precision touchpads | Precision touchpads |
+
+This grew out of scripts made for one laptop, an OMEN Transcend 14 with an RTX 4070. It has not been tried on other laptop models yet. If something doesn't work on yours, open an issue with your laptop model.
+
+## More
+
+<details>
+<summary><b>Everything in the hub</b></summary>
+
+One window for everything. Open it from the desktop shortcut, the Start menu, or a click on its tray icon (its base shows the battery level). **X** or `Esc` hides it to the tray, where it keeps watching the battery.
 
 | In the hub | What it does |
 | --- | --- |
@@ -30,14 +65,17 @@ One window for everything. Open it from the desktop shortcut, the Start menu, or
 | **Quiet Gaming** | Balanced power, CPU turbo off for less heat and fan noise, full refresh rate, graphics held to about 60% of top speed |
 | **Max Performance** | Best performance, full turbo, full refresh rate, no graphics limit. Best plugged in |
 | **Edit** | The choices behind the mode that is on (see below) |
-| **Power panel** | Plugged in: watts into the battery, a line of the last minutes, time to 80% and to 100%. On battery: watts the laptop uses and the time left. Both: the graphics chip state and **Screen off** (see [Power panel](#power-panel)) |
-| **Battery alerts** | On or off, and **Test alert** to see and hear one (see [Battery alerts](#battery-alerts)) |
+| **Power panel** | Plugged in: watts into the battery, a line of the last minutes, time to 80% and to 100%. On battery: watts the laptop uses and the time left. Both: the graphics chip state and **Screen off** (see Power panel below) |
+| **Battery alerts** | On or off, and **Test alert** to see and hear one (see Battery alerts below) |
 | **Touchpad** | Turns the touchpad off or back on. Also `Ctrl+Alt+F9` |
 | **Sifu** | Only if you have Sifu from Epic Games. Pick a mode: it sets the graphics, switches the laptop and starts the game. Also `Ctrl+Alt+F` |
 
 The numbers above are the defaults. The screen follows the refresh rate you chose for the current mode when you plug in or unplug. The `Ctrl+Alt+F9` and `Ctrl+Alt+F` hotkeys live on two Start menu shortcuts.
 
-## Choices for each mode
+</details>
+
+<details>
+<summary><b>Choices for each mode, with power measurements</b></summary>
 
 The setup window asks four things. The defaults match how the modes always worked, so clicking straight through changes nothing.
 
@@ -63,7 +101,10 @@ Measured unplugged on an OMEN Transcend 14 (2880x1800 OLED), same brightness and
 
 60 Hz instead of 120 Hz saves about 4.7 W here. The lower resolution saved nothing that these runs could show.
 
-## Power panel
+</details>
+
+<details>
+<summary><b>Power panel</b></summary>
 
 Plug in with Max Battery on and the hub opens in the bottom right corner. It cannot make the charger faster. It cuts what the laptop uses while charging and shows the real charging speed. Unplugged, the same panel shows what the laptop draws, which is the number to watch when you want the battery to last.
 
@@ -75,7 +116,10 @@ Plug in with Max Battery on and the hub opens in the bottom right corner. It can
 
 The graphics chip is read from Windows' own GPU counters and the device power state. The hub never calls `nvidia-smi`, because asking the driver can wake the chip.
 
-## Battery alerts
+</details>
+
+<details>
+<summary><b>Battery alerts</b></summary>
 
 The hub runs from sign-in and tells you when to act. A Windows notification was too easy to miss, so it uses its own card:
 
@@ -86,7 +130,11 @@ The hub runs from sign-in and tells you when to act. A Windows notification was 
 Each alert is a card on top of everything in the bottom right corner, with a sound. It stays until you click **Got it** or the situation ends (you unplug, or plug in). Ignored, it comes back every 5 minutes (every 3 at 20%, every minute at 10%). The hub also checks the moment the laptop wakes from sleep or the charger changes, and an alert also comes if the hub starts when you are already past a line. The percent is the one Windows shows in the taskbar.
 
 Windows cannot stop charging by itself (that is a BIOS setting, for example HP's Adaptive Battery Extender), so this only tells you. A card cannot show over a game in exclusive full screen; use borderless windowed for that. Turn alerts off in the hub, or **Quit** from the tray icon (alerts stop until the next sign-in). Something not working? `%LOCALAPPDATA%\LaptopShortcuts\hub.log` lists every alert and error, and `hub-status.txt` is what the hub saw a minute ago.
-## What it really does
+
+</details>
+
+<details>
+<summary><b>Does it charge faster? Measured</b></summary>
 
 Measured on an OMEN Transcend 14 (RTX 4070) with the original HP charger, between 58% and 66% battery, about 2.5 minutes per row, the same apps open:
 
@@ -98,18 +146,10 @@ Measured on an OMEN Transcend 14 (RTX 4070) with the original HP charger, betwee
 
 The battery took the same power in every state, so with this charger the battery was already at its own limit and the saving does not show up as faster charging. At 35% it took 49 W, and the speed falls as the battery fills. The hub shows you that number honestly, and to catch a charger or cable that is not delivering.
 
-## What works on which laptop
+</details>
 
-| Feature | HP OMEN | Other laptops |
-| --- | --- | --- |
-| Power mode, CPU turbo, refresh rate, brightness | Yes | Yes |
-| Fan profile (Eco / Default / Performance) | Yes | No |
-| Graphics speed limit | NVIDIA only | NVIDIA only |
-| Touchpad On-Off | Precision touchpads | Precision touchpads |
-
-This grew out of scripts made for one laptop, an OMEN Transcend 14 with an RTX 4070. It has not been tried on other laptop models yet. If something doesn't work on yours, open an issue with your laptop model.
-
-## Good to know
+<details>
+<summary><b>Good to know</b></summary>
 
 - The graphics limit resets when you restart. Click your mode again to bring it back.
 - The touchpad stays off after a restart. Press `Ctrl+Alt+F9` to turn it on without a mouse.
@@ -118,12 +158,20 @@ This grew out of scripts made for one laptop, an OMEN Transcend 14 with an RTX 4
 - If you have Sifu from Epic Games, clicking a mode also changes Sifu's graphics settings.
 - If a mode switch left the screen in a lower resolution, uninstalling puts the original resolution back.
 
-## Uninstall
+</details>
+
+<details>
+<summary><b>Is it safe?</b></summary>
+
+There are no ready-made programs in here, only source you can read. The two small `.exe` files (the Sifu combo and the Laptop Hub, which also holds the alerts and the setup window) are built on your own laptop from the code in [`app`](app). The fan profile, graphics limit and touchpad need admin rights, so those scripts live in `Program Files`, where only an admin can change them. Nothing about you or your laptop is sent anywhere.
+
+</details>
+
+<details>
+<summary><b>Uninstall</b></summary>
 
 Start menu > **Laptop Shortcuts** > **Uninstall**. It puts back the power settings, the screen resolution and the Sifu settings you had before, and turns the touchpad on.
 
-## Is it safe?
-
-There are no ready-made programs in here, only source you can read. The two small `.exe` files (the Sifu combo and the Laptop Hub, which also holds the alerts and the setup window) are built on your own laptop from the code in [`app`](app). The fan profile, graphics limit and touchpad need admin rights, so those scripts live in `Program Files`, where only an admin can change them. Nothing about you or your laptop is sent anywhere.
+</details>
 
 MIT license.

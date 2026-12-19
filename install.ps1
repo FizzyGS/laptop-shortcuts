@@ -59,7 +59,7 @@ if ($AdminStep) {
     $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\SifuCombo.exe" "$Dir\SifuCombo.cs"
     if ($LASTEXITCODE) { throw "Could not build SifuCombo: $result" }
     # The Laptop Hub, its Fast Charge panel, the battery alerts and the mode setup window are one program
-    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs" "$Dir\Hub.cs"
+    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/win32icon:$Dir\icon.ico" "/resource:$Dir\tray.png,tray.png" "/resource:$Dir\tray-low.png,tray-low.png" "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs" "$Dir\Hub.cs"
     if ($LASTEXITCODE) { throw "Could not build ChargeCard: $result" }
     # Headphones connect moved to github.com/FizzyGS/earbuds-shortcut
     Remove-Item "$Dir\ConnectBuds.*" -Force -ErrorAction SilentlyContinue
@@ -184,7 +184,7 @@ Write-Host 'Shortcuts added to your desktop and Start menu:'
 New-Item -ItemType Directory -Force $menu | Out-Null
 $config = Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json
 $hidden = "`"$Dir\run-hidden.vbs`""
-$icon = "$env:SystemRoot\System32\powercpl.dll,0"
+$icon = "$Dir\icon.ico,0"
 # One shortcut does everything: modes, their settings, charging, alerts, touchpad and Sifu all live in the hub.
 # Older versions had a shortcut for each; ours go (shortcuts you made yourself are never touched).
 foreach ($folder in $menu, $desktop) {

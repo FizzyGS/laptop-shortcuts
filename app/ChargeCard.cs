@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -316,41 +317,56 @@ class ChargeTray : IDisposable
 
     static void Raise(Action a) { if (a != null) a(); }
 
-    static bool LightTaskbar()
-    {
-        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
-            return key != null && (key.GetValue("SystemUsesLightTheme") as int?) == 1;
-    }
-
     public void Balloon(string text) { icon.ShowBalloonTip(8000, "Laptop Hub", text, ToolTipIcon.Info); }
 
-    // The ring is the battery level, orange while charging is slower than it should be.
+    // The base of the laptop is the battery level. Red at 20% or less, or while charging is slower than it should be.
     public void Update(string tip, double percent, bool warn)
     {
-        bool light = LightTaskbar();
-        string state = (int)percent + "/" + warn + "/" + light;
+        bool red = warn || (percent > 0 && percent <= 20);
+        string state = (int)percent + "/" + red;
         icon.Text = tip.Length > 60 ? tip.Substring(0, 60) : tip;
         if (state == drawn) return;
         drawn = state;
         var old = icon.Icon;
-        icon.Icon = Draw(percent, warn, light);
+        icon.Icon = Draw(percent, red);
         if (old != null) { DestroyIcon(old.Handle); old.Dispose(); }
     }
 
-    static Icon Draw(double percent, bool warn, bool light)
+    // The logo is a picture inside the program (see the build line); only the live part is drawn on top.
+    static Bitmap Logo(string name, int size, bool faded)
+    {
+        var bitmap = new Bitmap(size, size);
+        using (var stream = typeof(ChargeTray).Assembly.GetManifestResourceStream(name))
+        using (var logo = new Bitmap(stream))
+        using (var g = Graphics.FromImage(bitmap))
+        using (var look = new ImageAttributes())
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            look.SetWrapMode(WrapMode.TileFlipXY);   // no pale edge from the scaling
+            if (faded) look.SetColorMatrix(new ColorMatrix(new[] {   // grey and half see-through
+                new[] { 0.3f, 0.3f, 0.3f, 0, 0 }, new[] { 0.59f, 0.59f, 0.59f, 0, 0 }, new[] { 0.11f, 0.11f, 0.11f, 0, 0 },
+                new[] { 0, 0, 0, 0.7f, 0 }, new[] { 0.22f, 0.22f, 0.22f, 0, 1f } }));
+            g.DrawImage(logo, new Rectangle(0, 0, size, size), 0, 0, logo.Width, logo.Height, GraphicsUnit.Pixel, look);
+        }
+        return bitmap;
+    }
+
+    // Battery level as a bar, snapped to whole pixels so it stays sharp at 16 to 32 pixels
+    static void Bar(Graphics g, int size, double left, double top, double right, double percent)
+    {
+        int x = (int)Math.Round(size * left), y = (int)Math.Round(size * top), w = (int)Math.Round(size * right) - x, h = Math.Max(2, (int)Math.Round(size * 0.1));
+        using (var track = new SolidBrush(Color.FromArgb(95, Color.White))) g.FillRectangle(track, x, y, w, h);
+        int full = percent <= 0 ? 0 : Math.Max(1, (int)Math.Round(w * Math.Min(100, percent) / 100));
+        g.FillRectangle(Brushes.White, x, y, full, h);
+    }
+
+    static Icon Draw(double percent, bool red)
     {
         int size = SystemInformation.SmallIconSize.Width;
-        Color ink = light ? Color.FromArgb(0x1F, 0x1E, 0x1C) : Color.FromArgb(0xF3, 0xF1, 0xEC);
-        if (warn) ink = light ? Color.FromArgb(0xC8, 0x47, 0x0E) : Color.FromArgb(0xFF, 0x7A, 0x3D);
-        using (var bitmap = new Bitmap(size, size))
+        using (var bitmap = Logo(red ? "tray-low.png" : "tray.png", size, false))
         using (var g = Graphics.FromImage(bitmap))
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float stroke = size / 7f, dot = size * 0.36f;
-            var ring = new RectangleF(stroke / 2, stroke / 2, size - stroke - 0.5f, size - stroke - 0.5f);
-            using (var faint = new Pen(Color.FromArgb(light ? 90 : 150, ink), stroke)) g.DrawEllipse(faint, ring);
-            using (var full = new Pen(ink, stroke)) g.DrawArc(full, ring, -90, (float)(3.6 * percent));
-            using (var fill = new SolidBrush(ink)) g.FillEllipse(fill, (size - dot) / 2, (size - dot) / 2, dot, dot);
+            Bar(g, size, 0.12, 0.7, 0.88, percent);   // the base of the laptop is the battery level
             return Icon.FromHandle(bitmap.GetHicon());
         }
     }
