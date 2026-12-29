@@ -1,14 +1,15 @@
 ﻿// ChargeCard.exe is the Laptop Hub program: this file is its entry point, the shared card look, the tray
-// icon and the Screen off helpers. The hub itself is Hub.cs, the mode choices ModeSetup.cs.
+// icon and the Screen off helpers. The hub itself is Hub.cs, the mode choices ModeSetup.cs, the games GameSetup.cs.
 //   ChargeCard.exe                    open the hub (same as /hub)
 //   ChargeCard.exe /hub               open the hub; if it already runs, bring it up
 //   ChargeCard.exe /card              same, but only on a PC with a battery (used by Max Battery on the charger)
 //   ChargeCard.exe /watch             start the hub hidden (tray icon + battery alerts); started at sign-in
 //   ChargeCard.exe /setup <Mode>      first-click setup for one mode; exit code 0 = saved, 1 = cancelled
 //   ChargeCard.exe /settings [Mode]   Mode Settings, pick any mode
-//   ChargeCard.exe /save-defaults     write the default choices for every mode that has none
+//   ChargeCard.exe /game <Game>       the window for Sifu or Destiny2: graphics per mode, and Play
+//   ChargeCard.exe /save-defaults     write the default choices for every mode and game that has none
 //   ChargeCard.exe /clear             remove a leftover CPU cap and exit
-//   ChargeCard.exe /selftest          build the hub window, read the sensors once, exit (used by CI)
+//   ChargeCard.exe /selftest          build the hub and game windows, read the sensors once, exit (used by CI)
 // WinForms on purpose: it opens fast and the compiler ships with Windows.
 // Window, drag, scaling and tray drawing follow earbuds-shortcut (BudsWindow.cs, BudsTray.cs).
 
@@ -62,8 +63,13 @@ static class Program
                 case "/clear": CpuCap.Clear(); return 0;
                 case "/watch": return HubApp.Run(false, true, false);
                 case "/card": return HubApp.Run(true, true, false);
-                case "/selftest": return HubApp.Run(false, false, true);
-                case "/save-defaults": Settings.SaveDefaults(); return 0;
+                case "/selftest":
+                    foreach (var g in Games.Keys) if (GameWindow.Run(g, true) != 0) return 3;
+                    return HubApp.Run(false, false, true);
+                case "/save-defaults": Settings.SaveDefaults(); Games.SaveDefaults(); return 0;
+                case "/game":
+                    if (args.Length < 2 || Games.Keys.IndexOf(args[1]) < 0) return 2;
+                    return GameWindow.Run(args[1], false);
                 case "/setup":
                     if (args.Length < 2 || Settings.Modes.IndexOf(args[1]) < 0) return 2;
                     return SetupWindow.Run(args[1], false);

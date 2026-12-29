@@ -1,4 +1,4 @@
-# Runs as admin from a scheduled task. Sets the HP OMEN thermal profile (OMEN only) and the NVIDIA clock limit (NVIDIA only).
+# Runs as admin from a scheduled task. Sets the HP OMEN thermal profile (OMEN only, when OMEN Gaming Hub is not running) and the NVIDIA clock limit (NVIDIA only).
 param([Parameter(Mandatory)][ValidateSet('MaxBattery','QuietGaming','MaxPerformance','Reset')][string]$Mode)
 $out = @("$(Get-Date)  $Mode")
 
@@ -11,7 +11,10 @@ function Invoke-HpBios([uint32]$Type, [byte[]]$Data, [string]$Method) {
 }
 
 $pc = Get-CimInstance Win32_ComputerSystem
-if ($pc.Manufacturer -match '^(HP|Hewlett)' -and $pc.Model -match 'OMEN') {
+# OMEN Gaming Hub sets the profile itself when set-mode.ps1 asks it to. Writing it here as well would fight with that.
+if ($Mode -ne 'Reset' -and (Get-Process OmenCommandCenterBackground -ErrorAction SilentlyContinue)) {
+  $out += 'OMEN profile: left to OMEN Gaming Hub'
+} elseif ($pc.Manufacturer -match '^(HP|Hewlett)' -and $pc.Model -match 'OMEN') {
   try {
     $design = Invoke-HpBios 0x28 ([byte[]](0,0,0,0)) 'hpqBIOSInt128'
     if ($design.rwReturnCode -ne 0) { throw "design data query returned $($design.rwReturnCode)" }
@@ -27,7 +30,18 @@ if ($pc.Manufacturer -match '^(HP|Hewlett)' -and $pc.Model -match 'OMEN') {
 } else { $out += 'OMEN profile: skipped, not an OMEN' }
 
 $smi = "$env:SystemRoot\System32\nvidia-smi.exe"
-if (Test-Path $smi) {
+# nvidia-smi wakes a sleeping chip, so Max Battery on battery leaves it asleep
+$asleep = $false
+$nv = Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | Where-Object FriendlyName -match 'NVIDIA' | Select-Object -First 1
+if ($nv) {
+  $pd = (Get-PnpDeviceProperty -InstanceId $nv.InstanceId -KeyName 'DEVPKEY_Device_PowerData' -ErrorAction SilentlyContinue).Data
+  if ($pd) { $asleep = [BitConverter]::ToInt32($pd, 4) -ge 2 }
+}
+$bat = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
+$onBattery = $bat.Count -gt 0 -and -not ($bat.PowerOnline -contains $true)
+if ($Mode -eq 'MaxBattery' -and $onBattery -and $asleep) {
+  $out += 'NVIDIA: left asleep, clock limit not changed'
+} elseif (Test-Path $smi) {
   # Limits are a share of the card's own top clock, so they fit any NVIDIA GPU
   $share = @{ MaxBattery = 0.24; QuietGaming = 0.58 }[$Mode]
   $max = 0

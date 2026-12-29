@@ -1,8 +1,8 @@
-﻿# Switches the whole laptop to one mode. -SkipSifu leaves Sifu's graphics settings alone.
+﻿# Switches the whole laptop to one mode. -SkipGames leaves the graphics settings of Sifu and Destiny 2 alone.
 # The first click on a mode opens its setup window (ChargeCard.exe /setup); after that the saved choices are applied.
 param(
   [Parameter(Mandatory)][ValidateSet('MaxBattery','QuietGaming','MaxPerformance')][string]$Mode,
-  [switch]$SkipSifu
+  [switch]$SkipGames
 )
 . "$PSScriptRoot\lib.ps1"
 $exe = "$PSScriptRoot\ChargeCard.exe"
@@ -28,12 +28,17 @@ Set-RefreshChoice $choice.refresh
 if ($null -ne $choice.brightness) { Set-Brightness $choice.brightness }
 Set-Content "$DataDir\current-mode.txt" $Mode
 
-# OMEN fan profile and NVIDIA clock limit need admin, so a scheduled task does them
+# NVIDIA clock limit (and the OMEN profile when OMEN Gaming Hub is not running) needs admin, so a scheduled task does it
 if ((Get-Config).HardwareTask) { schtasks /run /tn "\LaptopShortcuts\Mode-$Mode" | Out-Null }
-if (-not $SkipSifu -and (Test-Path "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient\GameUserSettings.ini") -and
-    -not (Get-Process Sifu-Win64-Shipping -ErrorAction SilentlyContinue)) {
-  & "$PSScriptRoot\sifu-launcher.ps1" -Mode $Mode -NoLaunch
+# OMEN Gaming Hub keeps its own performance mode and puts it back after sleep, so that mode has to change too
+if (Get-Process OmenCommandCenterBackground -ErrorAction SilentlyContinue) {
+  $omen = & "$PSScriptRoot\omen-mode.ps1" -Mode @{ MaxBattery = 'eco'; QuietGaming = 'balanced'; MaxPerformance = 'performance' }[$Mode]
+  $omenCode = $LASTEXITCODE
+  Set-Content "$DataDir\omen-mode.log" "$(Get-Date)  $Mode  $omen"
+  if ($omenCode -ne 0) { $text += ' The OMEN performance mode did not change.' }
 }
+# Games that are not installed or are running right now are skipped by the launcher itself
+if (-not $SkipGames) { foreach ($g in 'Sifu', 'Destiny2') { & "$PSScriptRoot\game-launcher.ps1" -Game $g -Mode $Mode -NoLaunch } }
 # Max Battery on the charger: same power saving, and the hub opens to show the charging speed
 if ($Mode -eq 'MaxBattery' -and (Test-Path $exe) -and (Test-HasBattery) -and -not (Test-OnBattery)) { Start-Process $exe -ArgumentList '/card' }
 Show-Toast $text

@@ -49,6 +49,7 @@ These are the defaults. The first click on a mode lets you choose; **Edit** chan
 | Fan profile (Eco / Default / Performance) | Yes | No |
 | Graphics speed limit | NVIDIA only | NVIDIA only |
 | Touchpad On-Off | Precision touchpads | Precision touchpads |
+| Sifu (Epic Games) and Destiny 2 (Steam) | If installed | If installed |
 
 This grew out of scripts made for one laptop, an OMEN Transcend 14 with an RTX 4070. It has not been tried on other laptop models yet. If something doesn't work on yours, open an issue with your laptop model.
 
@@ -68,9 +69,11 @@ One window for everything. Open it from the desktop shortcut, the Start menu, or
 | **Power panel** | Plugged in: watts into the battery, a line of the last minutes, time to 80% and to 100%. On battery: watts the laptop uses and the time left. Both: the graphics chip state and **Screen off** (see Power panel below) |
 | **Battery alerts** | On or off, and **Test alert** to see and hear one (see Battery alerts below) |
 | **Touchpad** | Turns the touchpad off or back on. Also `Ctrl+Alt+F9` |
-| **Sifu** | Only if you have Sifu from Epic Games. Pick a mode: it sets the graphics, switches the laptop and starts the game. Also `Ctrl+Alt+F` |
+| **Switch mode with the charger** | Off until you turn it on. Unplug: Max Battery. Plug in: Quiet Gaming. Only when the charger changes, so a mode you pick yourself stays until then |
+| **Sifu** | Only if you have Sifu from Epic Games. Choose resolution, quality and frame rate limit per mode, then **Play**: it sets the graphics, switches the laptop and starts the game. Also `Ctrl+Alt+F` |
+| **Destiny 2** | The same for Destiny 2 from Steam. Also `Ctrl+Alt+D` |
 
-The numbers above are the defaults. The screen follows the refresh rate you chose for the current mode when you plug in or unplug. The `Ctrl+Alt+F9` and `Ctrl+Alt+F` hotkeys live on two Start menu shortcuts.
+The numbers above are the defaults. The screen follows the refresh rate you chose for the current mode when you plug in or unplug. The hotkeys live on Start menu shortcuts.
 
 </details>
 
@@ -153,9 +156,11 @@ The battery took the same power in every state, so with this charger the battery
 
 - The graphics limit resets when you restart. Click your mode again to bring it back.
 - The touchpad stays off after a restart. Press `Ctrl+Alt+F9` to turn it on without a mouse.
-- OMEN Gaming Hub can change the fan profile back.
+- The modes switch OMEN Gaming Hub's own performance mode (Eco, Balanced, Performance) when it is running. HP does not document that switch, so an OMEN Gaming Hub update can break it. You get a notification if it does.
 - The one-click headphones connect moved to its own tool: [Earbuds Shortcut](https://github.com/FizzyGS/earbuds-shortcut). It works on any Windows PC.
-- If you have Sifu from Epic Games, clicking a mode also changes Sifu's graphics settings.
+- Clicking a mode also writes the graphics choices of Sifu and Destiny 2 for that mode, if you have them and they are not running.
+- Destiny 2 makes its settings file the first time it runs, so the graphics choices work from the second start. The hub only changes values that are already in that file (`cvars.xml`): resolution, frame rate limit, textures, shadows and detail. Bungie does not officially support editing it. If the game ever starts with odd graphics, delete the file and Destiny 2 makes a new one (key bindings reset too).
+- The Sifu mouse combo is for Sifu only. Bungie bans input macros, so the hub closes the combo before it starts Destiny 2.
 - If a mode switch left the screen in a lower resolution, uninstalling puts the original resolution back.
 
 </details>
@@ -163,14 +168,14 @@ The battery took the same power in every state, so with this charger the battery
 <details>
 <summary><b>Is it safe?</b></summary>
 
-There are no ready-made programs in here, only source you can read. The two small `.exe` files (the Sifu combo and the Laptop Hub, which also holds the alerts and the setup window) are built on your own laptop from the code in [`app`](app). The fan profile, graphics limit and touchpad need admin rights, so those scripts live in `Program Files`, where only an admin can change them. Nothing about you or your laptop is sent anywhere.
+There are no ready-made programs in here, only source you can read. The two small `.exe` files (the Sifu combo and the Laptop Hub, which also holds the alerts and the setup windows) are built on your own laptop from the code in [`app`](app). The fan profile, graphics limit and touchpad need admin rights, so those scripts live in `Program Files`, where only an admin can change them. Nothing about you or your laptop is sent anywhere.
 
 </details>
 
 <details>
 <summary><b>Uninstall</b></summary>
 
-Start menu > **Laptop Shortcuts** > **Uninstall**. It puts back the power settings, the screen resolution and the Sifu settings you had before, and turns the touchpad on.
+Start menu > **Laptop Shortcuts** > **Uninstall**. It puts back the power settings, the screen resolution and the Sifu and Destiny 2 graphics you had before, and turns the touchpad on.
 
 </details>
 

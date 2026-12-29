@@ -37,6 +37,17 @@ jobs:
             }
             Get-Content "$dir\hardware.log"
           }
+          # Destiny 2: a mode changes the values that exist, adds none, and -Restore puts the first ones back
+          if (Test-Path "$dir\sifu-launcher.ps1") { throw 'old Sifu launcher still there' }
+          $cvars = "$env:APPDATA\Bungie\DestinyPC\prefs\cvars.xml"
+          New-Item -ItemType Directory -Force (Split-Path $cvars) | Out-Null
+          $first = '<?xml version="1.0"?><body><namespace name="graphics"><cvar name="framerate_cap" value="240" /><cvar name="texture_quality" value="0" /></namespace><namespace name="key bindings"><cvar name="fire" value="left mouse button!unused" /></namespace></body>'
+          [IO.File]::WriteAllText($cvars, $first)
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\game-launcher.ps1" -Game Destiny2 -Mode MaxBattery -NoLaunch
+          $want = $first.Replace('"framerate_cap" value="240"', '"framerate_cap" value="60"').Replace('"texture_quality" value="0"', '"texture_quality" value="2"')
+          if ([IO.File]::ReadAllText($cvars) -ne $want) { throw "Destiny 2 settings wrong: $([IO.File]::ReadAllText($cvars))" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\game-launcher.ps1" -Game Destiny2 -Restore
+          if ([IO.File]::ReadAllText($cvars) -ne $first) { throw 'Destiny 2 settings not restored' }
           powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\auto-refresh.ps1"
           if ($LASTEXITCODE) { throw 'auto-refresh failed' }
           # The Fast Charge card has nothing to show on a PC with no battery: it must exit by itself, cleanly

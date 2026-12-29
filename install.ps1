@@ -59,10 +59,11 @@ if ($AdminStep) {
     $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$Dir\SifuCombo.exe" "$Dir\SifuCombo.cs"
     if ($LASTEXITCODE) { throw "Could not build SifuCombo: $result" }
     # The Laptop Hub, its Fast Charge panel, the battery alerts and the mode setup window are one program
-    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/win32icon:$Dir\icon.ico" "/resource:$Dir\tray.png,tray.png" "/resource:$Dir\tray-low.png,tray-low.png" "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs" "$Dir\Hub.cs"
+    $result = & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Management.dll /r:System.Web.Extensions.dll "/win32icon:$Dir\icon.ico" "/resource:$Dir\tray.png,tray.png" "/resource:$Dir\tray-low.png,tray-low.png" "/out:$Dir\ChargeCard.exe" "$Dir\ChargeCard.cs" "$Dir\ChargeSensors.cs" "$Dir\ModeSetup.cs" "$Dir\GameSetup.cs" "$Dir\Hub.cs"
     if ($LASTEXITCODE) { throw "Could not build ChargeCard: $result" }
     # Headphones connect moved to github.com/FizzyGS/earbuds-shortcut
-    Remove-Item "$Dir\ConnectBuds.*" -Force -ErrorAction SilentlyContinue
+    # sifu-launcher.ps1 became game-launcher.ps1
+    Remove-Item "$Dir\ConnectBuds.*", "$Dir\sifu-launcher.ps1" -Force -ErrorAction SilentlyContinue
 
     # A touchpad that is off right now cannot be found, so a reinstall keeps the old answer
     $touchpad = [string](Find-Touchpad)
@@ -96,6 +97,16 @@ if ($AdminStep) {
 }
 
 # ---------- normal-user half ----------
+# Destiny 2 from Steam, in any Steam library
+function Test-Destiny {
+  $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+  if (-not $steam) { return $false }
+  $folders = @($steam)
+  $list = "$steam\steamapps\libraryfolders.vdf"
+  if (Test-Path $list) { $folders += [regex]::Matches((Get-Content $list -Raw), '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' } }
+  [bool]($folders | Where-Object { [IO.File]::Exists("$_\steamapps\appmanifest_1085660.acf") })
+}
+
 function Invoke-AdminStep([string[]]$Extra) {
   $list = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-AdminStep', '-User', "`"$env:USERDOMAIN\$env:USERNAME`"")
   if ($Extra) { $list += $Extra }
@@ -127,6 +138,7 @@ function Add-Shortcut([string]$Name, [string]$Target, [string]$Arguments, [strin
 if ($Uninstall) {
   Write-Host 'Removing Laptop Shortcuts...'
   . "$PSScriptRoot\lib.ps1"
+  foreach ($g in 'Sifu', 'Destiny2') { try { & "$PSScriptRoot\game-launcher.ps1" -Game $g -Restore } catch { Write-Host "  (could not put back the $g settings: $_)" } }
   Invoke-AdminStep '-Uninstall'
   if (Test-Path "$Data\power.json") {
     $b = Get-Content "$Data\power.json" -Raw | ConvertFrom-Json
@@ -142,8 +154,6 @@ if ($Uninstall) {
     if ($size -match '^(\d+)x(\d+)$') { [void][LaptopShortcuts.Native]::SetSize([int]$Matches[1], [int]$Matches[2]) }
   }
   Set-RefreshRate High
-  $sifu = "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient"
-  if ((Test-Path "$Data\sifu-backup") -and (Test-Path $sifu)) { Copy-Item "$Data\sifu-backup\*" $sifu -Force }
   Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LaptopShortcutsBatteryAlerts' -ErrorAction SilentlyContinue
   Get-ChildItem $desktop -Filter *.lnk | Where-Object { Test-Ours $_.FullName } | Remove-Item
   if (Test-Path $menu) { Remove-Item $menu -Recurse -Force }
@@ -183,25 +193,25 @@ if (-not $env:CI) { Start-Process "$Dir\ChargeCard.exe" -ArgumentList '/watch' }
 Write-Host 'Shortcuts added to your desktop and Start menu:'
 New-Item -ItemType Directory -Force $menu | Out-Null
 $config = Get-Content "$Dir\config.json" -Raw | ConvertFrom-Json
-$hidden = "`"$Dir\run-hidden.vbs`""
 $icon = "$Dir\icon.ico,0"
 # One shortcut does everything: modes, their settings, charging, alerts, touchpad and Sifu all live in the hub.
 # Older versions had a shortcut for each; ours go (shortcuts you made yourself are never touched).
 foreach ($folder in $menu, $desktop) {
-  foreach ($old in 'Max Battery', 'Quiet Gaming', 'Max Performance', 'Mode Settings', 'Touchpad On-Off', 'Sifu') {
+  foreach ($old in 'Max Battery', 'Quiet Gaming', 'Max Performance', 'Mode Settings', 'Touchpad On-Off', 'Sifu', 'Destiny 2') {
     $path = Join-Path $folder "$old.lnk"
     if ((Test-Path $path) -and (Test-Ours $path)) { Remove-Item $path }
   }
 }
 Add-Shortcut 'Laptop Hub' "$Dir\ChargeCard.exe" '' $icon
-# The two hotkeys keep working: Start menu only, no desktop clutter
+# The hotkeys live on Start menu shortcuts only, no desktop clutter
 if ($config.TouchpadId) { Add-Shortcut 'Touchpad On-Off' $wscript "`"$Dir\run-task.vbs`" Touchpad" "$env:SystemRoot\System32\main.cpl,0" 'Ctrl+Alt+F9' -MenuOnly }
 # Headphones connect is its own tool now, so shortcuts from older versions go
 $oldConnect = @(foreach ($folder in $menu, $desktop) { Get-ChildItem $folder -Filter 'Connect *.lnk' | Where-Object { Test-Ours $_.FullName } })
 $oldConnect | Remove-Item
 if (Test-Path "$env:LOCALAPPDATA\Sifu\Saved\Config\WindowsClient\GameUserSettings.ini") {
-  Add-Shortcut 'Sifu' $wscript "$hidden `"$Dir\sifu-launcher.ps1`"" "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+F' -MenuOnly
+  Add-Shortcut 'Sifu' "$Dir\ChargeCard.exe" '/game Sifu' "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+F' -MenuOnly
 }
+if (Test-Destiny) { Add-Shortcut 'Destiny 2' "$Dir\ChargeCard.exe" '/game Destiny2' "$env:SystemRoot\System32\joy.cpl,0" 'Ctrl+Alt+D' -MenuOnly }
 Add-Shortcut 'Uninstall' "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File `"$Dir\install.ps1`" -Uninstall" "$env:SystemRoot\System32\shell32.dll,31" -MenuOnly
 
 Write-Host ''

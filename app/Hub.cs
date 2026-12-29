@@ -2,7 +2,8 @@
 //   - switch Max Battery / Quiet Gaming / Max Performance, and change the choices behind each
 //   - live power: watts into the battery while charging, watts out of it on battery, time left, graphics chip, Screen off
 //   - battery alerts (80%, 100% on the charger, 20% and 10% on battery) with a card and a sound
-//   - the touchpad switch and the Sifu launcher
+//   - auto switch: Max Battery when you unplug, Quiet Gaming when you plug in (auto-refresh.ps1 does it, the hub turns it on or off)
+//   - the touchpad switch, and Sifu and Destiny 2 with their graphics per mode
 // It starts hidden at sign-in (ChargeCard.exe /watch) so the alerts always run, and opens on a click on the tray icon,
 // the desktop shortcut, or by itself when Max Battery goes on while charging.
 
@@ -19,7 +20,7 @@ using System.Windows.Forms;
 // Everything the window shows, filled in by HubApp
 class HubView
 {
-    public bool HasBattery, Gpu, CanClose, ScreenOffActive, AlertsOn = true, Touchpad, Sifu;
+    public bool HasBattery, Gpu, CanClose, ScreenOffActive, AlertsOn = true, AutoSwitch, Touchpad, Sifu, Destiny;
     public string Summary = "", ModeHint = "", Unit = "", Status = "", GpuText = "–", Warning = "";
     public double Watts;
     public List<double> History = new List<double>();
@@ -28,13 +29,13 @@ class HubView
 class HubWindow : CardForm
 {
     public event Action<int> ModePicked;
-    public event Action<bool> AlertsToggled;
-    public event Action EditClicked, ScreenOffClicked, CloseAppClicked, TouchpadClicked, SifuClicked, TestClicked;
+    public event Action<bool> AlertsToggled, AutoSwitchToggled;
+    public event Action EditClicked, ScreenOffClicked, CloseAppClicked, TouchpadClicked, SifuClicked, DestinyClicked, TestClicked;
     public bool Quitting;   // otherwise closing only hides the window; the tray icon stays
 
-    readonly Label title, summary, modeHint, watts, unit, status, gpuName, gpuValue, warning, alertsName, line1, line2;
-    readonly Segmented modes, alertsPick;
-    readonly Button close, edit, screenOff, closeApp, touchpad, sifu, test;
+    readonly Label title, summary, modeHint, watts, unit, status, gpuName, gpuValue, warning, alertsName, autoName, line1, line2;
+    readonly Segmented modes, alertsPick, autoPick;
+    readonly Button close, edit, screenOff, closeApp, touchpad, sifu, destiny, test;
     readonly Spark spark = new Spark();
     readonly ToolTip tip = new ToolTip();
     HubView v = new HubView();
@@ -62,8 +63,13 @@ class HubWindow : CardForm
         alertsName = NewLabel("Battery alerts", Quiet); alertsName.TextAlign = ContentAlignment.MiddleLeft;
         alertsPick = Pill(new Segmented(new[] { "On", "Off" }, 0));
         alertsPick.Changed += () => { if (!quiet && AlertsToggled != null) AlertsToggled(alertsPick.Selected == 0); };
+        autoName = NewLabel("Switch mode with the charger", Quiet); autoName.TextAlign = ContentAlignment.MiddleLeft;
+        tip.SetToolTip(autoName, "Unplugged: Max Battery. Plugged in: Quiet Gaming.");
+        autoPick = Pill(new Segmented(new[] { "On", "Off" }, 1));
+        autoPick.Changed += () => { if (!quiet && AutoSwitchToggled != null) AutoSwitchToggled(autoPick.Selected == 0); };
         touchpad = NewButton("Touchpad", Track); touchpad.Click += (s, e) => { if (TouchpadClicked != null) TouchpadClicked(); };
         sifu = NewButton("Sifu", Track); sifu.Click += (s, e) => { if (SifuClicked != null) SifuClicked(); };
+        destiny = NewButton("Destiny 2", Track); destiny.Click += (s, e) => { if (DestinyClicked != null) DestinyClicked(); };
         test = NewButton("Test alert", Track); test.Click += (s, e) => { if (TestClicked != null) TestClicked(); };
         close = NewIconButton("Hide to tray", DrawX); close.Click += (s, e) => Close();
         KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
@@ -107,7 +113,7 @@ class HubWindow : CardForm
 
         bool power = v.HasBattery;
         line1.Visible = line2.Visible = power;
-        watts.Visible = unit.Visible = spark.Visible = status.Visible = screenOff.Visible = alertsName.Visible = alertsPick.Visible = test.Visible = power;
+        watts.Visible = unit.Visible = spark.Visible = status.Visible = screenOff.Visible = alertsName.Visible = alertsPick.Visible = autoName.Visible = autoPick.Visible = test.Visible = power;
         gpuName.Visible = gpuValue.Visible = power && v.Gpu;
         closeApp.Visible = power && v.Gpu && v.CanClose;
         warning.Visible = power && v.Warning.Length > 0;
@@ -138,12 +144,15 @@ class HubWindow : CardForm
             line2.SetBounds(pad, y, inner, thin); y += S(14);
             int pickWidth = S(110);
             alertsName.SetBounds(pad - S(3), y, inner - pickWidth - S(8), S(30));
-            alertsPick.SetBounds(pad + inner - pickWidth, y, pickWidth, alertsPick.HeightFor(pickWidth)); y += S(40);
+            alertsPick.SetBounds(pad + inner - pickWidth, y, pickWidth, alertsPick.HeightFor(pickWidth)); y += S(36);
+            autoName.SetBounds(pad - S(3), y, inner - pickWidth - S(8), S(30));
+            autoPick.SetBounds(pad + inner - pickWidth, y, pickWidth, autoPick.HeightFor(pickWidth)); y += S(40);
         }
         var tools = new List<Button>();
-        touchpad.Visible = v.Touchpad; sifu.Visible = v.Sifu;
+        touchpad.Visible = v.Touchpad; sifu.Visible = v.Sifu; destiny.Visible = v.Destiny;
         if (v.Touchpad) tools.Add(touchpad);
         if (v.Sifu) tools.Add(sifu);
+        if (v.Destiny) tools.Add(destiny);
         if (power) tools.Add(test);
         if (tools.Count > 0)
         {
@@ -173,8 +182,8 @@ class HubWindow : CardForm
         status.Text = n.Status; warning.Text = n.Warning;
         if (gpuValue.Text != n.GpuText) { gpuValue.Text = n.GpuText; tip.SetToolTip(gpuValue, n.GpuText); }
         screenOff.Enabled = !n.ScreenOffActive;
-        quiet = true; alertsPick.Selected = n.AlertsOn ? 0 : 1; quiet = false;
-        string key = n.HasBattery + "|" + n.Gpu + "|" + n.CanClose + "|" + n.Touchpad + "|" + n.Sifu + "|" + n.Status + "|" + n.Warning + "|" + n.ModeHint;
+        quiet = true; alertsPick.Selected = n.AlertsOn ? 0 : 1; autoPick.Selected = n.AutoSwitch ? 0 : 1; quiet = false;
+        string key = n.HasBattery + "|" + n.Gpu + "|" + n.CanClose + "|" + n.Touchpad + "|" + n.Sifu + "|" + n.Destiny + "|" + n.Status + "|" + n.Warning + "|" + n.ModeHint;
         if (key != layoutKey) { layoutKey = key; Arrange(); } else PlaceUnit();
     }
 
@@ -217,6 +226,7 @@ class HubApp : ApplicationContext
 
     static string Dir { get { return Path.GetDirectoryName(Application.ExecutablePath); } }
     static string AlertsOffFile { get { return Path.Combine(Settings.Folder, "alerts-off.txt"); } }
+    static string AutoSwitchFile { get { return Path.Combine(Settings.Folder, "auto-switch.txt"); } }
 
     readonly HubWindow window = new HubWindow();
     readonly ChargeTray tray = new ChargeTray();
@@ -224,7 +234,7 @@ class HubApp : ApplicationContext
     readonly System.Windows.Forms.Timer wake = new System.Windows.Forms.Timer { Interval = 150 };
     readonly System.Windows.Forms.Timer modeWatch = new System.Windows.Forms.Timer { Interval = 700 };
     readonly List<double> history = new List<double>(), recent = new List<double>();
-    readonly bool hasTouchpad, hasSifu;
+    readonly bool hasTouchpad, hasSifu, hasDestiny;
     GpuReading gpu = new GpuReading();
     BatteryReading battery;
     double best, smooth;
@@ -242,16 +252,18 @@ class HubApp : ApplicationContext
         battery = first; lastOnline = first.PowerOnline;
         alertsOn = !File.Exists(AlertsOffFile);
         hasTouchpad = HasTouchpad();
-        hasSifu = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Sifu\Saved\Config\WindowsClient\GameUserSettings.ini"));
+        hasSifu = Games.Installed("Sifu"); hasDestiny = Games.Installed("Destiny2");
         var handle = window.Handle;   // the window exists while hidden, so other threads and Windows events can reach it
         window.ModePicked += PickMode;
         window.EditClicked += Edit;
         window.ScreenOffClicked += ScreenOff;
         window.CloseAppClicked += CloseApp;
         window.AlertsToggled += SetAlerts;
+        window.AutoSwitchToggled += SetAutoSwitch;
         window.TestClicked += () => ShowAlert("test", "Test alert", "This is how an alert looks and sounds. Nothing is wrong.", false);
         window.TouchpadClicked += () => Start("wscript.exe", "\"" + Path.Combine(Dir, "run-task.vbs") + "\" Touchpad");
-        window.SifuClicked += () => RunHidden("sifu-launcher.ps1", null);
+        window.SifuClicked += () => Start(Application.ExecutablePath, "/game Sifu");
+        window.DestinyClicked += () => Start(Application.ExecutablePath, "/game Destiny2");
         window.VisibleChanged += (s, e) => { if (window.Visible && !gone) Poll(); };
         tray.Clicked += window.Raise;
         tray.SettingsClicked += Edit;
@@ -364,7 +376,7 @@ class HubApp : ApplicationContext
     void Render()
     {
         string current = CurrentMode();
-        var v = new HubView { HasBattery = battery.Present, Touchpad = hasTouchpad, Sifu = hasSifu, AlertsOn = alertsOn, ScreenOffActive = screenOffActive };
+        var v = new HubView { HasBattery = battery.Present, Touchpad = hasTouchpad, Sifu = hasSifu, Destiny = hasDestiny, AlertsOn = alertsOn, AutoSwitch = File.Exists(AutoSwitchFile), ScreenOffActive = screenOffActive };
         v.ModeHint = ModeHintText(current);
         window.SetMode(current == null ? -1 : Settings.Modes.IndexOf(current));
         if (battery.Present)
@@ -422,6 +434,13 @@ class HubApp : ApplicationContext
         if (!on) { DismissAlert(); lastKind = null; }
         Log.Write("alerts", on ? "turned on" : "turned off");
         Poll();
+    }
+
+    void SetAutoSwitch(bool on)
+    {
+        try { if (on) { Directory.CreateDirectory(Settings.Folder); File.WriteAllText(AutoSwitchFile, "on"); } else File.Delete(AutoSwitchFile); } catch { }
+        Log.Write("autoswitch", on ? "turned on" : "turned off");
+        Render();
     }
 
     void DismissAlert() { if (alert != null) { try { alert.Close(); alert.Dispose(); } catch { } alert = null; alertKind = null; } }
